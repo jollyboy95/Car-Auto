@@ -49,6 +49,9 @@ s = s[:start] + "            setContent { CarAutoDashboard() }" + s[end:]
 presentation.write_text(s)
 (base/"projection/CarAutoDashboard.kt").write_text("""package com.simoneluconi.betterauto.projection
 
+import androidx.compose.foundation.Image
+import com.simoneluconi.betterauto.media.NowPlaying
+import com.simoneluconi.betterauto.media.MediaApps
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -73,6 +76,9 @@ fun CarAutoDashboard() {
     var selected by remember { mutableStateOf("Home") }
     var taps by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
+    val track by NowPlaying.track.collectAsState()
+    val hasAccess by NowPlaying.hasAccess.collectAsState()
+    val apps = remember(context) { MediaApps.installed(context).mapNotNull { MediaApps.info(context, it) } }
     var status by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
         while (true) {
@@ -94,11 +100,23 @@ fun CarAutoDashboard() {
                 Spacer(Modifier.height(12.dp))
                 Label(when(selected) {
                     "Home" -> "Navigation integration pending"
-                    "Media" -> "Playback controls pending"
+                    "Media" -> "Installed music apps"
                     "Phone" -> "Call controls pending"
                     else -> "Settings integration pending"
                 }, 16)
                 Spacer(Modifier.height(16.dp))
+                if (selected == "Media") {
+                    androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                        items(apps.size) { index ->
+                            val app = apps[index]
+                            Row(Modifier.fillMaxWidth().height(52.dp).clickable { NowPlaying.open(app.packageName) }.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Image(app.icon, contentDescription = null, modifier = Modifier.size(32.dp))
+                                Spacer(Modifier.width(10.dp))
+                                Label(app.label, 16)
+                            }
+                        }
+                    }
+                }
                 Box(Modifier.background(Color(0xFF494064), RoundedCornerShape(12.dp)).clickable { taps++ }.padding(16.dp)) {
                     Label("Touch test: " + taps)
                 }
@@ -120,8 +138,21 @@ fun CarAutoDashboard() {
                 Spacer(Modifier.height(8.dp))
                 Label("Media", 22, accent)
                 Spacer(Modifier.height(12.dp))
-                Label("Audio connection test", 16)
-                Label("Controls pending", 14)
+                val current = track
+                if (current != null) {
+                    current.art?.let { Image(it, contentDescription = "Album artwork", modifier = Modifier.size(96.dp)) }
+                    BasicText(current.title, style = TextStyle(color = Color.White, fontSize = 18.sp), maxLines = 2)
+                    BasicText(current.artist, style = TextStyle(color = accent, fontSize = 14.sp), maxLines = 1)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Previous", if (current.playing) "Pause" else "Play", "Next").forEachIndexed { index, name ->
+                            Box(Modifier.weight(1f).height(48.dp).background(Color(0xFF494064), RoundedCornerShape(8.dp)).clickable {
+                                when(index) { 0 -> NowPlaying.previous(); 1 -> NowPlaying.playPause(); else -> NowPlaying.next() }
+                            }, contentAlignment = Alignment.Center) { Label(name, 12) }
+                        }
+                    }
+                } else {
+                    Label(if (hasAccess) "Choose a music app" else "Enable notification access on phone", 14)
+                }
             }
             Column(Modifier.width(84.dp).fillMaxHeight().background(panel, RoundedCornerShape(16.dp)).padding(6.dp),
                 verticalArrangement = Arrangement.SpaceEvenly) {
