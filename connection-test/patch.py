@@ -74,23 +74,9 @@ fun CarAutoDashboard() {
     val accent = Color(0xFFA78BFA)
     val panel = Color(0xFF1C2638)
     Column(Modifier.fillMaxSize().background(Color(0xFF101827)).padding(12.dp)) {
-        Row(Modifier.fillMaxWidth().height(20.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.foundation.Canvas(Modifier.size(18.dp)) {
-                val w = size.width
-                val h = size.height
-                drawLine(accent, androidx.compose.ui.geometry.Offset(w * .15f, h * .85f), androidx.compose.ui.geometry.Offset(w * .5f, h * .12f), strokeWidth = w * .11f)
-                drawLine(accent, androidx.compose.ui.geometry.Offset(w * .5f, h * .12f), androidx.compose.ui.geometry.Offset(w * .85f, h * .85f), strokeWidth = w * .11f)
-                drawLine(Color.White, androidx.compose.ui.geometry.Offset(w * .32f, h * .63f), androidx.compose.ui.geometry.Offset(w * .68f, h * .63f), strokeWidth = w * .09f)
-            }
-            androidx.compose.foundation.Canvas(Modifier.size(16.dp)) {
-                drawCircle(Color(0xFF39B878), radius = size.minDimension * .22f)
-            }
-        }
-        Spacer(Modifier.height(4.dp))
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Column(Modifier.weight(2f).fillMaxHeight().background(panel, RoundedCornerShape(16.dp)).padding(16.dp),
+            Box(Modifier.weight(2f).fillMaxHeight().background(panel, RoundedCornerShape(16.dp))) {
+            Column(Modifier.fillMaxSize().padding(16.dp),
                 verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 Label(selected, 28, accent)
                 Spacer(Modifier.height(12.dp))
@@ -103,6 +89,19 @@ fun CarAutoDashboard() {
                 Spacer(Modifier.height(16.dp))
                 Box(Modifier.background(Color(0xFF494064), RoundedCornerShape(12.dp)).clickable { taps++ }.padding(16.dp)) {
                     Label("Touch test: " + taps)
+                }
+            }
+                Box(Modifier.align(Alignment.TopStart).padding(8.dp).size(26.dp).background(Color(0xCC101827), RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
+                    androidx.compose.foundation.Canvas(Modifier.size(16.dp)) {
+                        val w = size.width
+                        val h = size.height
+                        drawLine(accent, androidx.compose.ui.geometry.Offset(w*.15f,h*.85f), androidx.compose.ui.geometry.Offset(w*.5f,h*.12f), strokeWidth=w*.11f)
+                        drawLine(accent, androidx.compose.ui.geometry.Offset(w*.5f,h*.12f), androidx.compose.ui.geometry.Offset(w*.85f,h*.85f), strokeWidth=w*.11f)
+                        drawLine(Color.White, androidx.compose.ui.geometry.Offset(w*.32f,h*.63f), androidx.compose.ui.geometry.Offset(w*.68f,h*.63f), strokeWidth=w*.09f)
+                    }
+                }
+                Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(26.dp).background(Color(0xCC101827), RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
+                    androidx.compose.foundation.Canvas(Modifier.size(16.dp)) { drawCircle(Color(0xFF39B878), radius=size.minDimension*.22f) }
                 }
             }
             Column(Modifier.weight(1f).fillMaxHeight().background(panel, RoundedCornerShape(16.dp)).padding(12.dp),
