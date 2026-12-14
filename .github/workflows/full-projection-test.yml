@@ -1,0 +1,40 @@
+name: Full projection test APK
+on:
+  push:
+    branches: [development/foundation]
+    paths: ['connection-test/**', '.github/workflows/full-projection-test.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: simoneluconi/BetterAuto
+          ref: 6304d56b91f0ae2cfe21449684e524e95f386fef
+          path: upstream
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Apply diagnostic patch
+        run: python3 connection-test/patch.py upstream
+      - name: Build APK
+        working-directory: upstream
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:assembleDebug -Pbetterauto.certs=dev
+      - name: Collect APK and corresponding source
+        run: |
+          mkdir -p output
+          cp upstream/app/build/outputs/apk/debug/*.apk output/Car-Auto-connection-test.apk
+          tar --exclude=.git --exclude=.gradle --exclude=build -czf output/source.tar.gz -C upstream .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Car-Auto-full-projection-test
+          path: output/
+          if-no-files-found: error
