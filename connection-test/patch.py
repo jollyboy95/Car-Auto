@@ -39,3 +39,82 @@ replace(root/"app/src/main/AndroidManifest.xml", 'android:icon="@mipmap/ic_launc
 # Keep attribution visible in the packaged app.
 assets = root/"app/src/main/assets"
 (assets/"CAR-AUTO-ATTRIBUTION.txt").write_text("Car-Auto is a modified version of BetterAuto by simoneluconi and contributors.\\nUpstream: https://github.com/simoneluconi/BetterAuto\\nGPL-3.0; corresponding modified source: https://github.com/jollyboy95/Car-Auto\\n")
+
+# Replace only the projected presentation; retain the verified transport patch.
+presentation = base/"projection/LauncherPresentation.kt"
+s = presentation.read_text()
+start = s.index("            setContent {")
+end = s.index("\n        }\n        setContentView", start)
+s = s[:start] + "            setContent { CarAutoDashboard() }" + s[end:]
+presentation.write_text(s)
+(base/"projection/CarAutoDashboard.kt").write_text("""package com.simoneluconi.betterauto.projection
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+@Composable
+private fun Label(value: String, size: Int = 18, color: Color = Color.White) {
+    BasicText(value, style = TextStyle(color = color, fontSize = size.sp))
+}
+
+@Composable
+fun CarAutoDashboard() {
+    var selected by remember { mutableStateOf("Home") }
+    var taps by remember { mutableIntStateOf(0) }
+    val accent = Color(0xFFA78BFA)
+    val panel = Color(0xFF1C2638)
+    Column(Modifier.fillMaxSize().background(Color(0xFF101827)).padding(12.dp)) {
+        Row(Modifier.fillMaxWidth().background(panel, RoundedCornerShape(12.dp)).padding(12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween) {
+            Label("Car-Auto", 22, accent)
+            Label("Projection active", 16)
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(2f).fillMaxHeight().background(panel, RoundedCornerShape(16.dp)).padding(16.dp),
+                verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                Label(selected, 28, accent)
+                Spacer(Modifier.height(12.dp))
+                Label(when(selected) {
+                    "Home" -> "Navigation integration pending"
+                    "Media" -> "Playback controls pending"
+                    "Phone" -> "Call controls pending"
+                    else -> "Settings integration pending"
+                }, 16)
+                Spacer(Modifier.height(16.dp))
+                Box(Modifier.background(Color(0xFF494064), RoundedCornerShape(12.dp)).clickable { taps++ }.padding(16.dp)) {
+                    Label("Touch test: " + taps)
+                }
+            }
+            Column(Modifier.weight(1f).fillMaxHeight().background(panel, RoundedCornerShape(16.dp)).padding(12.dp),
+                verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                Label("Media", 22, accent)
+                Spacer(Modifier.height(12.dp))
+                Label("Audio connection test", 16)
+                Label("Controls pending", 14)
+            }
+            Column(Modifier.width(84.dp).fillMaxHeight().background(panel, RoundedCornerShape(16.dp)).padding(6.dp),
+                verticalArrangement = Arrangement.SpaceEvenly) {
+                listOf("Home", "Media", "Phone", "Settings").forEach { name ->
+                    Box(Modifier.fillMaxWidth().weight(1f).padding(vertical = 3.dp)
+                        .background(if (selected == name) Color(0xFF494064) else panel, RoundedCornerShape(10.dp))
+                        .clickable { selected = name }, contentAlignment = Alignment.Center) {
+                        Label(name, 13, if (selected == name) accent else Color.White)
+                    }
+                }
+            }
+        }
+    }
+}
+""")
+replace(root/"app/build.gradle.kts", 'val appVersion = "0.4.14"', 'val appVersion = "0.4.15"')
