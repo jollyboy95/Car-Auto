@@ -55,6 +55,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -71,6 +72,17 @@ private fun Label(value: String, size: Int = 18, color: Color = Color.White) {
 fun CarAutoDashboard() {
     var selected by remember { mutableStateOf("Home") }
     var taps by remember { mutableIntStateOf(0) }
+    val context = LocalContext.current
+    var status by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        while (true) {
+            val battery = context.getSystemService(android.content.Context.BATTERY_SERVICE) as android.os.BatteryManager
+            val percent = battery.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            val clock = android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date())
+            status = clock + if (percent in 0..100) "  |  " + percent + "%" + if (battery.isCharging) " ⚡" else "" else ""
+            kotlinx.coroutines.delay(5000)
+        }
+    }
     val accent = Color(0xFFA78BFA)
     val panel = Color(0xFF1C2638)
     Column(Modifier.fillMaxSize().background(Color(0xFF101827)).padding(12.dp)) {
@@ -100,12 +112,12 @@ fun CarAutoDashboard() {
                         drawLine(Color.White, androidx.compose.ui.geometry.Offset(w*.32f,h*.63f), androidx.compose.ui.geometry.Offset(w*.68f,h*.63f), strokeWidth=w*.09f)
                     }
                 }
-                Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(26.dp).background(Color(0xCC101827), RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
-                    androidx.compose.foundation.Canvas(Modifier.size(16.dp)) { drawCircle(Color(0xFF39B878), radius=size.minDimension*.22f) }
-                }
+
             }
             Column(Modifier.weight(1f).fillMaxHeight().background(panel, RoundedCornerShape(16.dp)).padding(12.dp),
                 verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                Label(status, 14, accent)
+                Spacer(Modifier.height(8.dp))
                 Label("Media", 22, accent)
                 Spacer(Modifier.height(12.dp))
                 Label("Audio connection test", 16)
