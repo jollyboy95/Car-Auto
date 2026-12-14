@@ -138,3 +138,14 @@ fun CarAutoDashboard() {
 }
 """)
 replace(root/"app/build.gradle.kts", 'val appVersion = "0.4.14"', 'val appVersion = "0.4.15"')
+
+# Respect autoplay opt-in even during the reconnect memory window.
+replace(base/"settings/LauncherSettings.kt", "prefs.getBoolean(KEY_AUTO_PLAY, true)", "prefs.getBoolean(KEY_AUTO_PLAY, false)")
+replace(base/"audio/CarAudio.kt", "private fun shouldAutoPlay(): Boolean {", "private fun shouldAutoPlay(): Boolean {\n        if (!LauncherSettings.get(appContext).autoPlay.value) return false")
+# Persist acknowledgement synchronously before dismissing.
+replace(base/"MainActivity.kt", "prefs.edit { putBoolean(KEY_SELF_SIGNED_SHOWN, true) }", "prefs.edit().putBoolean(KEY_SELF_SIGNED_SHOWN, true).commit()")
+# Update certificate warning without changing certificate or trust checks.
+strings = res/"values/strings.xml"
+s = strings.read_text()
+s = re.sub(r'(<string name="self_signed_text">)[^<]*(</string>)', r'\g<1>Car-Auto uses an independent development certificate. Some factory infotainment systems may reject it. Compatibility is not guaranteed. This is experimental software; test only while safely parked and at your own risk.\g<2>', s)
+strings.write_text(s)
