@@ -4,6 +4,20 @@ Car-Auto is an experimental Android phone-side automotive projection project foc
 
 **Development preview — not ready for general use.** Test only while parked. Car-Auto is an independent project, not affiliated with Google or BetterAuto.
 
+## ⚠️ Experimental software — use at your own risk
+
+Car-Auto is an independent, experimental custom software project. It is not an official Google, Android Auto, BetterAuto or vehicle manufacturer product. It has not undergone comprehensive compatibility, reliability or automotive safety testing.
+
+Installation and use are voluntary and at your own risk. Compatibility with any particular phone, vehicle, infotainment system or instrument cluster is not guaranteed. Unexpected behaviour, connection failures, software instability, data loss, device malfunction or interference with vehicle display functions may occur.
+
+Test only while safely parked. Do not rely on Car-Auto for safety-critical information, vehicle warnings or essential driving functions. Stop using it immediately if it interferes with normal vehicle operation. Keep a supported factory configuration available and back up relevant data before testing.
+
+To the maximum extent permitted by applicable law, the software is provided **AS IS**, without warranties or guarantees of any kind. The maintainers and contributors disclaim liability for damage, loss, malfunction, repair costs or other consequences arising from installation, modification or use of the software, subject to applicable law and the warranty and liability provisions of the GNU GPL version 3.
+
+Nothing in this disclaimer excludes, restricts or modifies any rights, guarantees, remedies or liabilities that cannot lawfully be excluded, including under applicable Australian Consumer Law.
+
+By choosing to install or test Car-Auto, you acknowledge its experimental nature and the risks described above.
+
 ## Current status
 
 - Initial wired and wireless projection tested successfully on a 2026 Haval H7 Vanta Hybrid using a modified BetterAuto foundation and a reduced discovery payload.
