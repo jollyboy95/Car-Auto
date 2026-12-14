@@ -1,0 +1,6 @@
+# Core feature requirements
+Preserve known working independent USB/wireless projection and reduced discovery payload. No redundant connected indicator or dedicated status bar; compact overlays for time, battery/charging, mobile signal and 4G/5G, Wi-Fi and notification access.
+
+Notifications: permission-based Android notification listener, privacy controls, driving-safe banners, text-to-speech, supported RemoteInput replies with confirmation. Phone: supported telecom intents and permissions. Voice: investigate supported Gemini invocation and hands-free integration; do not claim private Android Auto Gemini APIs are accessible. Provide safe voice fallback if necessary, with explicit confirmation for sending messages or calls as appropriate.
+
+Navigation: actual Google Maps mandatory target, not substitute MapLibre. Main display live map plus independent cluster map view where receiver negotiates support, synchronized navigation session, turn metadata and HUD where supported. Investigate upstream multi-display video and navigation channels separately from Google Maps private rendering interfaces. No signature impersonation or authentication bypass. Google Maps and Gemini proprietary integration remain feasibility blockers; use supported APIs and preserve attribution. No changes to DiConnect or main branch. Implement incremental builds and parked tests.
