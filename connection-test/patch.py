@@ -473,7 +473,7 @@ replace(session, '    private fun Service.isVideoSink()', '''    private var clu
 replace(session, '        // A second screen (instrument cluster, auxiliary): one projection only draws the main one, left closed', '''        service.isVideoSink() && service.mediaSinkService.displayType == DisplayType.DISPLAY_TYPE_CLUSTER &&
             !clusterChosen && service.mediaSinkService.hasDisplayId() && service.mediaSinkService.displayId != mainDisplayId &&
             compatibleVideoIndex(service.mediaSinkService.videoConfigsList, emptyList(), null) != null &&
-            projection.context.getSharedPreferences("receiver", android.content.Context.MODE_PRIVATE).getBoolean("clusterMap", true) -> {
+            projection.context.getSharedPreferences("receiver", android.content.Context.MODE_PRIVATE).getBoolean("clusterMap", true) && projection.context.getSharedPreferences("receiver", android.content.Context.MODE_PRIVATE).getBoolean("mirrorMaps", false) -> {
             clusterChosen = true
             EventLog.log("Cluster map offered on channel ${service.id}, display ${service.mediaSinkService.displayId}")
             VideoChannel(this, service.id, service.mediaSinkService.videoConfigsList, Projection(projection.context, cluster = true))
@@ -502,7 +502,7 @@ replace(base/"MainActivity.kt", '            CarLabel("Car compatibility", 18.sp
                 clusterMap = !clusterMap
                 receiverPrefs.edit().putBoolean("clusterMap", clusterMap).apply()
             }
-            CarLabel("Uses a separate map when the car offers a compatible display. Reconnect after changing. Turn guidance stays available on supported vehicles.", 15.sp, colors.text2, maxLines = 5)''')
+            CarLabel("Requires a compatible cluster and phone navigation mirroring. Reconnect after changing.", 15.sp, colors.text2, maxLines = 5)''')
 replace(base/"MainActivity.kt", 'startActivity(Intent(this, CarPreviewActivity::class.java))',
         'startActivity(Intent(this, CarPreviewActivity::class.java).putExtra("cluster", intent.getBooleanExtra("cluster", false)))')
 replace(base/"CarPreviewActivity.kt", 'setContent { LauncherRoot() }', '''setContent {
@@ -525,33 +525,9 @@ replace(navchannel, "        latest = state?.takeUnless { it.rerouting }\n      
         }
         latest = state""")
 
-# The dedicated emulator can exercise the actual route engine without a vehicle.
-preview = base/"CarPreviewActivity.kt"
-replace(preview, '        setContent {', '''        setContent {
-            if (android.os.Build.HARDWARE in setOf("ranchu", "goldfish")) {
-                androidx.compose.runtime.DisposableEffect(Unit) {
-                    com.simoneluconi.betterauto.map.nav.Navigation.screenShown(this@CarPreviewActivity)
-                    onDispose { com.simoneluconi.betterauto.map.nav.Navigation.screenGone() }
-                }
-            }''')
-replace(preview, 'com.simoneluconi.betterauto.projection.ClusterMap()', 'com.simoneluconi.betterauto.projection.ClusterPreview()')
-
 # App-specific requests must not fall back to another player or a route's camera centre.
 for folder, name in [(base, "AppLinks.kt"), (tests.parent, "AppLinksTest.kt")]:
     (folder/name).write_text(Path(__file__).with_name(name).read_text())
-place = base/"map/nav/PlaceSearch.kt"
-replace(place, "            coordinatesIn(target)?.let", '''            com.simoneluconi.betterauto.AppLinks.directions(target)?.let { destination ->
-                if (destination.isBlank()) return@withContext null
-                val pair = destination.split(',').map { it.trim().toDoubleOrNull() }
-                val lat = pair.getOrNull(0)
-                val lon = pair.getOrNull(1)
-                if (pair.size == 2 && lat != null && lon != null) {
-                    if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return@withContext null
-                    return@withContext Destination(label ?: destination, null, lat, lon)
-                }
-                return@withContext search(context, destination, 1).firstOrNull()?.destination
-            }
-            coordinatesIn(target)?.let''')
 replace(base/"media/MediaApps.kt", "            .map { it.serviceInfo.packageName }",
         "            .map { it.serviceInfo.packageName }\n            .plus(com.simoneluconi.betterauto.AppLinks.SPOTIFY)")
 player = base/"media/NowPlaying.kt"
@@ -577,30 +553,13 @@ replace(player, "            if (wasLast) appContext.getSystemService", "       
 replace(music, 'CarLabel("$appLabel does not share its library. Start playback to use the player.",', '''CarLabel(if (packageName == com.simoneluconi.betterauto.AppLinks.SPOTIFY)
                 "Start Spotify on your phone and allow CarAuto notification access for playback controls. Voice search requires Spotify session support."
                 else "$appLabel does not share its library. Start playback to use the player.",''')
-replace(apps, '    val (media, phone) = lists', '''    val (media, phone) = lists
-    val maps = remember(context) { MediaApps.info(context, com.simoneluconi.betterauto.AppLinks.MAPS) }
-    var mapsHelp by remember { mutableStateOf(false) }''')
-replace(apps, '            item(span = { GridItemSpan(maxLineSpan) }) { GroupTitle("Colour theme") }', '''            if (maps != null) {
-                item(key = "maps:google") {
-                    AppTile("Google Maps", false, icon = { AppIcon(maps.icon, phone = true) }) { knob ->
-                        if (supported && com.simoneluconi.betterauto.car.CarMotionState.state.value == com.simoneluconi.betterauto.car.CarMotion.STANDING) {
-                            PhoneAppOpening.takeKnob = knob
-                            PhoneAppDisplay.open(maps.packageName)
-                            settings.setSection(Section.PHONE_APP)
-                        } else mapsHelp = !mapsHelp
-                    }
-                }
-            }
-            val spotify = media.firstOrNull { it.packageName == com.simoneluconi.betterauto.AppLinks.SPOTIFY }
+replace(apps, '            item(span = { GridItemSpan(maxLineSpan) }) { GroupTitle("Colour theme") }', '''            val spotify = media.firstOrNull { it.packageName == com.simoneluconi.betterauto.AppLinks.SPOTIFY }
             if (spotify != null) {
                 item(key = "spotify:player") {
                     AppTile("Spotify", false, icon = { AppIcon(spotify.icon, phone = false) }) {
                         settings.browseSource(spotify.packageName)
                     }
                 }
-            }
-            if (mapsHelp) item(span = { GridItemSpan(maxLineSpan) }) {
-                Note("In Google Maps on your phone, share a place or directions with CarAuto for dashboard guidance. The Google Maps phone screen requires Android 14+, Shizuku and a stationary vehicle.")
             }
             item(span = { GridItemSpan(maxLineSpan) }) { GroupTitle("Colour theme") }''')
 replace(apps, '                items(media, key =', '                items(media.filterNot { it.packageName == com.simoneluconi.betterauto.AppLinks.SPOTIFY }, key =')
@@ -623,9 +582,50 @@ replace(display, "        if (packageName != _open.value) _secure.value = false"
 replace(base/"ui/apps/PhoneAppScreen.kt", "                    surfaceTextureListener = pictureListener", """                    surfaceTextureListener = pictureListener
                     PhoneAppDisplay.mapView = java.lang.ref.WeakReference(this)""")
 replace(base/"MainActivity.kt", '            var clusterMap by remember', '''            var mirrorMaps by remember { mutableStateOf(receiverPrefs.getBoolean("mirrorMaps", false)) }
-            PillButton("Google Maps on cluster while parked · " + if (mirrorMaps) "On" else "Off", primary = false, modifier = Modifier.fillMaxWidth()) {
+            PillButton("Phone navigation on cluster · " + if (mirrorMaps) "On" else "Off", primary = false, modifier = Modifier.fillMaxWidth()) {
                 mirrorMaps = !mirrorMaps
                 receiverPrefs.edit().putBoolean("mirrorMaps", mirrorMaps).apply()
             }
-            CarLabel("Experimental. Mirrors the Maps phone view while stationary, including visible personal details. CarAuto guidance takes priority. Reconnect after changing.", 15.sp, colors.text2, maxLines = 5)
+            CarLabel("Experimental. Mirrors Google Maps or Waze, including visible personal details. Reconnect after changing.", 15.sp, colors.text2, maxLines = 5)
             var clusterMap by remember''')
+
+# There is only one route owner: the installed navigation app.
+def section_edit(path, start, end, value):
+    text = path.read_text()
+    at = text.index(start)
+    stop = text.index(end, at)
+    path.write_text(text[:at] + value + text[stop:])
+
+(base/"ui/apps/PhoneNavigation.kt").write_bytes((source/"PhoneNavigation.kt").read_bytes())
+replace(apps, "private fun AppTile(", "internal fun AppTile(")
+replace(apps, 'Triple("Map", CarIcons.Map', 'Triple("Navigation", CarIcons.Map')
+launcher = base/"ui/launcher/LauncherRoot.kt"
+section_edit(launcher, "    // The trip (set on the phone", "    // After a group closes", "")
+replace(launcher, "MapScreen(settings, Modifier.fillMaxSize())",
+        "com.simoneluconi.betterauto.ui.apps.PhoneNavigation(settings, Modifier.fillMaxSize())")
+replace(base/"ui/widgets/HomeWidgets.kt", "MapWidget(settings, modifier)",
+        "com.simoneluconi.betterauto.ui.apps.PhoneNavigation(settings, modifier)")
+section_edit(base/"settings/SettingsCatalog.kt", "        // Map\n", "        // Vehicle and units", "")
+section_edit(root/"app/src/main/AndroidManifest.xml", '        <activity\n            android:name=".DestinationActivity"', '        <activity\n            android:name=".CarPreviewActivity"', "")
+section_edit(base/"MainActivity.kt", "    LaunchedEffect(Unit) { Trip.init(context) }", "\n}\n", '''    com.simoneluconi.betterauto.AppLinks.navigation.forEach { app ->
+        val launch = context.packageManager.getLaunchIntentForPackage(app)
+        if (launch != null) {
+            PillButton(if (app == "com.waze") "Open Waze" else "Open Google Maps", primary = false, modifier = Modifier.fillMaxWidth()) {
+                runCatching { context.startActivity(launch) }
+            }
+        }
+    }''')
+section_edit(base/"voice/VoiceAssistant.kt", "            is VoiceCommand.Navigate -> {", "\n        }\n        restoreMusic()", '''            is VoiceCommand.Navigate, is VoiceCommand.AddStop, VoiceCommand.SkipStop, VoiceCommand.EndNavigation ->
+                done("Use Google Maps or Waze for directions.")''')
+screen = base/"ui/apps/PhoneAppScreen.kt"
+replace(screen, "    val blocked = motion != CarMotion.STANDING", """    val top by PhoneAppDisplay.topApp.collectAsStateWithLifecycle()
+    val readOnly = motion != CarMotion.STANDING
+    val blocked = readOnly && !com.simoneluconi.betterauto.AppLinks.canMirror(top, app, secure, problem != null)
+    LaunchedEffect(readOnly) { if (readOnly) PhoneAppFullscreen.on.value = false }""")
+replace(screen, "focusable = !secure,", "focusable = !secure && !readOnly,")
+replace(screen, "input = !secure && !panel,", "input = !secure && !panel && !readOnly,")
+replace(screen, "val pointer = app in pointerApps && !touchscreen", "val pointer = !readOnly && app in pointerApps && !touchscreen")
+replace(screen, "if (fullscreen && touchscreen && !panel && !secure)", "if (!readOnly && fullscreen && touchscreen && !panel && !secure)")
+replace(screen, "                if (panel) {", "                if (panel && !readOnly) {")
+replace(screen, "    var panel by remember { mutableStateOf(false) }", """    var panel by remember { mutableStateOf(false) }
+    LaunchedEffect(readOnly, app) { if (readOnly) panel = false }""")
