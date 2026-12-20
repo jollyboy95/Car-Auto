@@ -734,11 +734,22 @@ replace(player, "    fun playPause() {", '''    fun spotifyControl(action: Strin
 # Independent, opt-in loopback receiver. The existing car-facing session stays in server mode.
 for filename in ("LocalHeadUnit.kt", "ReceiverScreen.kt"):
     (base/filename).write_bytes((source/filename).read_bytes())
+(tests/"ReceiverIdentityTest.kt").write_bytes((source/"ReceiverIdentityTest.kt").read_bytes())
+(base/"aap/ReceiverIdentity.kt").write_bytes((source/"ReceiverIdentity.kt").read_bytes())
 tls = base/"aap/AapTls.kt"
-replace(tls, "class AapTls(pem: Collection<String>)", "class AapTls(pem: Collection<String>, receiver: Boolean = false)")
+replace(tls, "class AapTls(pem: Collection<String>)", "class AapTls(pem: Collection<String>, receiver: Boolean = false, client: KeyManager? = null)")
 replace(tls, "            useClientMode = false\n            wantClientAuth = true", """            useClientMode = receiver
             if (!receiver) wantClientAuth = true""")
-replace(tls, "        fun fromAssets(context: Context)", """        internal fun localReceiver(context: Context) = AapTls(assetPems(context), receiver = true)
+replace(tls, "        engine = sslContext.createSSLEngine().apply {", """        engine = (if (client == null) sslContext.createSSLEngine()
+            else sslContext.createSSLEngine("127.0.0.1", 5277)).apply {
+            if (client != null) sslParameters = sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }""")
+replace(tls, "        sslContext.init(loadKeyManagers(pem), arrayOf(AcceptAnyHeadUnit), null)", """        if (client != null) {
+            require(receiver)
+            sslContext.init(arrayOf(client), null, null)
+        } else sslContext.init(loadKeyManagers(pem), arrayOf(AcceptAnyHeadUnit), null)""")
+replace(tls, "        fun fromAssets(context: Context)", """        internal fun localReceiver(context: Context, alias: String?) =
+            if (alias == null) AapTls(assetPems(context), receiver = true)
+            else AapTls(emptyList(), receiver = true, client = ReceiverIdentity.load(context, alias))
 
         fun fromAssets(context: Context)""")
 replace(service, "        listener = server\n", "        listener = server\n        LocalHeadUnit.ownListener = true\n")

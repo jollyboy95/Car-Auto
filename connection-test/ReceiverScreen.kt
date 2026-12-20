@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 @Composable
 internal fun ReceiverScreen(standalone: Boolean = false, exit: () -> Unit) {
+    val activity = androidx.activity.compose.LocalActivity.current
     val context = LocalContext.current.applicationContext
     val colors = LocalCarColors.current
     val initial = "Start the head unit server in Android Auto developer settings, then connect."
@@ -36,6 +37,7 @@ internal fun ReceiverScreen(standalone: Boolean = false, exit: () -> Unit) {
     val vehicle by com.simoneluconi.betterauto.car.VehicleData.snapshot.collectAsStateWithLifecycle()
     val parked = motion == CarMotion.STANDING || (standalone && !vehicle.connected && motion == CarMotion.UNKNOWN)
     val prefs = remember { context.getSharedPreferences("receiver", Context.MODE_PRIVATE) }
+    var alias by remember { mutableStateOf(prefs.getString("clientAlias", null)) }
     var split by remember { mutableStateOf(prefs.getBoolean("localSplit", true)) }
     var surface by remember { mutableStateOf<Surface?>(null) }
     var receiver by remember { mutableStateOf<LocalHeadUnit?>(null) }
@@ -57,6 +59,23 @@ internal fun ReceiverScreen(standalone: Boolean = false, exit: () -> Unit) {
     Column(Modifier.fillMaxSize().background(colors.bg).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CarLabel("Virtual head unit", 20.sp, colors.text, Modifier.weight(1f))
+            if (standalone && !connected && parked && activity != null) {
+                PillButton(if (alias == null) "Certificate" else "Clear cert", false) {
+                    if (alias != null) {
+                        prefs.edit().remove("clientAlias").apply()
+                        alias = null
+                        state.value = "Using development certificate" to false
+                    } else {
+                        android.security.KeyChain.choosePrivateKeyAlias(activity, { selected ->
+                            if (selected != null) activity.runOnUiThread {
+                                prefs.edit().putString("clientAlias", selected).apply()
+                                alias = selected
+                                state.value = "Receiver certificate selected. Connect to test." to false
+                            }
+                        }, arrayOf("RSA", "EC"), null, "127.0.0.1", 5277, null)
+                    }
+                }
+            }
             PillButton(if (split) "Full width" else "Split", false) {
                 split = !split
                 prefs.edit().putBoolean("localSplit", split).apply()
@@ -67,7 +86,7 @@ internal fun ReceiverScreen(standalone: Boolean = false, exit: () -> Unit) {
                     receiver?.close()
                     val id = generation.incrementAndGet()
                     state.value = "Connecting" to true
-                    val session = LocalHeadUnit(context, output) { text, running ->
+                    val session = LocalHeadUnit(context, output, alias) { text, running ->
                         if (generation.get() == id) state.value = text to running
                     }
                     receiver = session

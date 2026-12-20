@@ -30,7 +30,7 @@ jobs:
         working-directory: upstream
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon :app:testDebugUnitTest --tests "*ReceiverCompatibilityTest" --tests "*GitHubUpdateTest" --tests "*NavigationStatusChannelTest" --tests "*AppLinksTest" --tests "*PlaceSearchTest" :app:assembleDebug -Pbetterauto.certs=dev -PcarAutoVersionCode="$VERSION_CODE"
+          ./gradlew --no-daemon :app:testDebugUnitTest --tests "*ReceiverCompatibilityTest" --tests "*GitHubUpdateTest" --tests "*NavigationStatusChannelTest" --tests "*AppLinksTest" --tests "*ReceiverIdentityTest" --tests "*PlaceSearchTest" :app:assembleDebug -Pbetterauto.certs=dev -PcarAutoVersionCode="$VERSION_CODE"
       - name: Archive corresponding source before signing
         run: |
           mkdir output

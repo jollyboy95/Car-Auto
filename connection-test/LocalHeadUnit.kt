@@ -42,7 +42,7 @@ import kotlin.concurrent.thread
 
 /** Experimental receiver. No network listener, accounts, audio, sensors or microphone. */
 internal class LocalHeadUnit(private val context: Context, private val surface: Surface,
-    private val report: (String, Boolean) -> Unit) : Closeable {
+    private val alias: String?, private val report: (String, Boolean) -> Unit) : Closeable {
     private val socket = Socket()
     private val closed = AtomicBoolean()
     private val input = Executors.newSingleThreadExecutor()
@@ -60,10 +60,12 @@ internal class LocalHeadUnit(private val context: Context, private val surface: 
     fun start() = thread(name = "carauto-local-receiver") {
         try {
             require(!ownListener) { "Stop CarAuto’s desktop listener first" }
+            status("Loading receiver certificate")
+            val tls = AapTls.localReceiver(context, alias)
+            status("Connecting")
             socket.connect(InetSocketAddress("127.0.0.1", 5277), 2500)
             socket.soTimeout = 10000
             socket.tcpNoDelay = true
-            val tls = AapTls.localReceiver(context)
             codec = FrameCodec(TcpTransport(socket), tls)
             status("Negotiating version")
             codec.write(AapMessage(0, 1, byteArrayOf(0, 1, 0, 7), false))
@@ -116,6 +118,9 @@ internal class LocalHeadUnit(private val context: Context, private val surface: 
             if (!closed.get()) {
                 EventLog.log("Virtual receiver: $phase · ${e.javaClass.simpleName}")
                 status(when {
+                    phase == "Loading receiver certificate" -> "Certificate unavailable or invalid. Choose a client certificate."
+                    e is javax.net.ssl.SSLHandshakeException -> "Secure connection failed. Check the receiver certificate and server trust."
+                    e is java.io.EOFException && phase == "Negotiating local session" -> "Server closed the connection. Check the receiver certificate."
                     ownListener -> "Stop CarAuto’s desktop listener first"
                     e is java.net.ConnectException -> "No local server. Start Android Auto’s head unit server."
                     e is java.net.SocketTimeoutException -> "Timed out · $phase"
