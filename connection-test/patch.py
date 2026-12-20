@@ -535,3 +535,73 @@ replace(preview, '        setContent {', '''        setContent {
                 }
             }''')
 replace(preview, 'com.simoneluconi.betterauto.projection.ClusterMap()', 'com.simoneluconi.betterauto.projection.ClusterPreview()')
+
+# App-specific requests must not fall back to another player or a route's camera centre.
+for folder, name in [(base, "AppLinks.kt"), (tests.parent, "AppLinksTest.kt")]:
+    (folder/name).write_text(Path(__file__).with_name(name).read_text())
+place = base/"map/nav/PlaceSearch.kt"
+replace(place, "            coordinatesIn(target)?.let", '''            com.simoneluconi.betterauto.AppLinks.directions(target)?.let { destination ->
+                if (destination.isBlank()) return@withContext null
+                val pair = destination.split(',').map { it.trim().toDoubleOrNull() }
+                val lat = pair.getOrNull(0)
+                val lon = pair.getOrNull(1)
+                if (pair.size == 2 && lat != null && lon != null) {
+                    if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return@withContext null
+                    return@withContext Destination(label ?: destination, null, lat, lon)
+                }
+                return@withContext search(context, destination, 1).firstOrNull()?.destination
+            }
+            coordinatesIn(target)?.let''')
+replace(base/"media/MediaApps.kt", "            .map { it.serviceInfo.packageName }",
+        "            .map { it.serviceInfo.packageName }\n            .plus(com.simoneluconi.betterauto.AppLinks.SPOTIFY)")
+player = base/"media/NowPlaying.kt"
+replace(player, "    fun playFromSearch(query: String): Boolean {", '''    fun playFromSearch(query: String): Boolean {
+        val spotify = com.simoneluconi.betterauto.AppLinks.SPOTIFY
+        val selected = if (::appContext.isInitialized) LauncherSettings.get(appContext).librarySource.value else null
+        val term = com.simoneluconi.betterauto.AppLinks.spotifyQuery(query, selected)
+        if (term != null) {
+            val session = sessionManager?.let { activeSessions(it) }?.firstOrNull { it.packageName == spotify } ?: return false
+            if ((session.playbackState?.actions ?: 0L) and PlaybackState.ACTION_PLAY_FROM_SEARCH == 0L) return false
+            return runCatching {
+                session.transportControls.playFromSearch(term, Bundle())
+                if (followed?.sessionToken != session.sessionToken) attach(session)
+                true
+            }.getOrDefault(false)
+        }''')
+replace(player, "        if (active != null) {\n            attach(active)", '''        if (active != null) {
+            if (packageName == com.simoneluconi.betterauto.AppLinks.SPOTIFY) {
+                runCatching { active.transportControls.play() }
+            }
+            attach(active)''')
+replace(player, "            if (wasLast) appContext.getSystemService", "            if (wasLast && packageName != com.simoneluconi.betterauto.AppLinks.SPOTIFY) appContext.getSystemService")
+replace(music, 'CarLabel("$appLabel does not share its library. Start playback to use the player.",', '''CarLabel(if (packageName == com.simoneluconi.betterauto.AppLinks.SPOTIFY)
+                "Start Spotify on your phone and allow CarAuto notification access for playback controls. Voice search requires Spotify session support."
+                else "$appLabel does not share its library. Start playback to use the player.",''')
+replace(apps, '    val (media, phone) = lists', '''    val (media, phone) = lists
+    val maps = remember(context) { MediaApps.info(context, com.simoneluconi.betterauto.AppLinks.MAPS) }
+    var mapsHelp by remember { mutableStateOf(false) }''')
+replace(apps, '            item(span = { GridItemSpan(maxLineSpan) }) { GroupTitle("Colour theme") }', '''            if (maps != null) {
+                item(key = "maps:google") {
+                    AppTile("Google Maps", false, icon = { AppIcon(maps.icon, phone = true) }) { knob ->
+                        if (supported && com.simoneluconi.betterauto.car.CarMotionState.state.value == com.simoneluconi.betterauto.car.CarMotion.STANDING) {
+                            PhoneAppOpening.takeKnob = knob
+                            PhoneAppDisplay.open(maps.packageName)
+                            settings.setSection(Section.PHONE_APP)
+                        } else mapsHelp = !mapsHelp
+                    }
+                }
+            }
+            val spotify = media.firstOrNull { it.packageName == com.simoneluconi.betterauto.AppLinks.SPOTIFY }
+            if (spotify != null) {
+                item(key = "spotify:player") {
+                    AppTile("Spotify", false, icon = { AppIcon(spotify.icon, phone = false) }) {
+                        settings.browseSource(spotify.packageName)
+                    }
+                }
+            }
+            if (mapsHelp) item(span = { GridItemSpan(maxLineSpan) }) {
+                Note("In Google Maps on your phone, share a place or directions with CarAuto for dashboard guidance. The Google Maps phone screen requires Android 14+, Shizuku and a stationary vehicle.")
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) { GroupTitle("Colour theme") }''')
+replace(apps, '                items(media, key =', '                items(media.filterNot { it.packageName == com.simoneluconi.betterauto.AppLinks.SPOTIFY }, key =')
+replace(apps, 'if (homes.isNotEmpty() || media.isNotEmpty())', 'if (homes.isNotEmpty() || media.any { it.packageName != com.simoneluconi.betterauto.AppLinks.SPOTIFY })')
