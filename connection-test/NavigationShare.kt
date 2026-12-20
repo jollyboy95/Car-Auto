@@ -35,6 +35,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 internal object NavigationShare {
     const val ACTION = "com.carauto.connectiontest.SHARE_NAVIGATION"
     val connection = MutableStateFlow(0L)
+    val touchTarget = MutableStateFlow<String?>(null)
+    var visible = false
+    var captureWidth = 0
+    var captureHeight = 0
     val active = MutableStateFlow(false)
     private var projection: MediaProjection? = null
     private var display: VirtualDisplay? = null
@@ -46,6 +50,10 @@ internal object NavigationShare {
     fun stop() {
         val old = projection
         projection = null
+        touchTarget.value = null
+        visible = false
+        captureWidth = 0
+        captureHeight = 0
         active.value = false
         runCatching { display?.release() }
         display = null
@@ -65,6 +73,15 @@ internal object NavigationShare {
         projection = token
         density = context.resources.displayMetrics.densityDpi
         token.registerCallback(object : MediaProjection.Callback() {
+            override fun onCapturedContentVisibilityChanged(isVisible: Boolean) {
+                if (projection === token) visible = isVisible
+            }
+            override fun onCapturedContentResize(width: Int, height: Int) {
+                if (projection === token) {
+                    captureWidth = width
+                    captureHeight = height
+                }
+            }
             override fun onStop() { if (projection === token) stop() }
         }, Handler(Looper.getMainLooper()))
         active.value = true
@@ -120,7 +137,28 @@ internal fun NavigationShareControls() {
         requested = 0L
     }
     if (connection == 0L) return
+    val enabled by MapTouch.available.collectAsStateWithLifecycle()
+    val target by NavigationShare.touchTarget.collectAsStateWithLifecycle()
+    if (!enabled) {
+        CarLabel("Optional parked taps require Accessibility access to inspect active windows and send gestures. CarAuto checks app identity and bounds without reading screen text. Sharing also works view-only.", 15.sp, LocalCarColors.current.text2, maxLines = 8)
+        PillButton("Open Accessibility settings", false, Modifier.fillMaxWidth()) {
+            runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        }
+    }
     if (sharing) {
+        if (enabled) {
+            CarLabel("For parked taps, choose the same app you shared, then return to it on the phone. Only use single-app sharing.", 16.sp, LocalCarColors.current.text, maxLines = 5)
+            AppLinks.navigation.forEach { pkg ->
+                val launch = context.packageManager.getLaunchIntentForPackage(pkg)
+                if (launch != null) {
+                    val name = if (pkg == AppLinks.MAPS) "Google Maps" else "Waze"
+                    PillButton(if (target == pkg) "Turn off $name taps" else "Enable $name taps", false, Modifier.fillMaxWidth()) {
+                        NavigationShare.touchTarget.value = if (target == pkg) null else pkg
+                        if (NavigationShare.touchTarget.value != null) runCatching { context.startActivity(launch) }
+                    }
+                }
+            }
+        }
         PillButton("Stop sharing navigation", false, Modifier.fillMaxWidth()) { NavigationShare.stop() }
         return
     }
@@ -149,6 +187,24 @@ internal fun SharedNavigation(modifier: Modifier) {
     Column(modifier.background(Color.Black)) {
         AndroidView(factory = { context ->
             TextureView(context).apply {
+                setOnTouchListener { view, event ->
+                    if (NavigationShare.touchTarget.value == null) return@setOnTouchListener false
+                    when (event.actionMasked) {
+                        android.view.MotionEvent.ACTION_DOWN -> view.tag = event.x to event.y
+                        android.view.MotionEvent.ACTION_MOVE -> {
+                            val start = view.tag as? Pair<*, *>
+                            if (start != null && kotlin.math.hypot(event.x - (start.first as Float), event.y - (start.second as Float)) > 15f) view.tag = null
+                        }
+                        android.view.MotionEvent.ACTION_UP -> {
+                            if (view.tag != null && event.eventTime - event.downTime < 500) {
+                                MapTouch.tap(event.x, event.y, view.width, view.height)
+                            }
+                            view.tag = null
+                        }
+                        else -> view.tag = null
+                    }
+                    true
+                }
                 surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                     private var surface: Surface? = null
                     override fun onSurfaceTextureAvailable(texture: SurfaceTexture, w: Int, h: Int) {
@@ -167,6 +223,9 @@ internal fun SharedNavigation(modifier: Modifier) {
                 }
             }
         }, modifier = Modifier.fillMaxWidth().weight(1f))
-        CarLabel("Phone sharing · View only", 15.sp, Color.White, Modifier.padding(8.dp))
+        SpotifyBar()
+        val target by NavigationShare.touchTarget.collectAsStateWithLifecycle()
+        val motion by com.simoneluconi.betterauto.car.CarMotionState.state.collectAsStateWithLifecycle()
+        CarLabel(if (target != null && motion == com.simoneluconi.betterauto.car.CarMotion.STANDING) "Parked taps · Keep the shared map open on your phone" else "Phone sharing · View only", 15.sp, Color.White, Modifier.padding(8.dp))
     }
 }

@@ -14,4 +14,15 @@ internal object AppLinks {
         val match = Regex("""(?i)^(.+?)\s+on\s+spotify[.!?]*$""").matchEntire(text.trim())
         return match?.groupValues?.get(1)?.trim() ?: text.trim().takeIf { selected == SPOTIFY }
     }
+
+    // Android centres the captured app inside the virtual display and preserves its aspect ratio.
+    fun mapTap(x: Float, y: Float, w: Int, h: Int, cw: Int, ch: Int, aw: Int, ah: Int): Pair<Float, Float>? {
+        if (minOf(w, h, cw, ch, aw, ah) <= 0 || !x.isFinite() || !y.isFinite()) return null
+        if (kotlin.math.abs(cw - aw) > 2 || kotlin.math.abs(ch - ah) > 2) return null
+        val scale = minOf(w.toFloat() / cw, h.toFloat() / ch)
+        val px = (x - (w - cw * scale) / 2f) / scale
+        val py = (y - (h - ch * scale) / 2f) / scale
+        if (px < 0 || py < 0 || px >= aw || py >= ah) return null
+        return px to py
+    }
 }

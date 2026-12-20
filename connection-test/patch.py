@@ -685,3 +685,48 @@ replace(service, "        if (intent?.action == ACTION_AUDIO_CONSENT) {", """   
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_AUDIO_CONSENT) {""")
+
+# Public app discovery and optional user-directed taps on a shared navigation window.
+for filename in ("CarAppHost.kt", "MapTouch.kt"):
+    (base/filename).write_bytes((source/filename).read_bytes())
+manifest = root/"app/src/main/AndroidManifest.xml"
+replace(manifest, "    <queries>", '''    <queries>
+        <intent><action android:name="androidx.car.app.CarAppService" /></intent>
+        <package android:name="com.google.android.apps.maps" />
+        <package android:name="com.waze" />
+        <package android:name="com.spotify.music" />''')
+replace(manifest, "    </application>", '''        <service android:name=".MapTouch" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="true" android:label="CarAuto parked map taps">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/car_map_touch" />
+        </service>
+    </application>''')
+(res/"xml").mkdir(exist_ok=True)
+(res/"xml/car_map_touch.xml").write_text('''<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged"
+    android:packageNames="com.google.android.apps.maps,com.waze"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagRetrieveInteractiveWindows"
+    android:canRetrieveWindowContent="true" android:canPerformGestures="true"
+    android:description="@string/car_map_touch_description" />''')
+(res/"values/car_map_touch.xml").write_text('''<resources>
+    <string name="car_map_touch_description">Optional parked navigation taps. CarAuto checks the active window and app identity and sends your taps to Google Maps or Waze during a sharing session. Android grants access to screen content and gesture control. No screen text is collected.</string>
+</resources>''')
+replace(base/"MainActivity.kt", "        NavigationShareControls()", "        HostStatus()\n        NavigationShareControls()")
+replace(player, "    fun playPause() {", '''    fun spotifyControl(action: String) {
+        val session = sessionManager?.let { activeSessions(it) }?.firstOrNull {
+            it.packageName == com.simoneluconi.betterauto.AppLinks.SPOTIFY
+        } ?: return
+        runCatching {
+            val controls = session.transportControls
+            when (action) {
+                "play" -> controls.play()
+                "pause" -> controls.pause()
+                "previous" -> controls.skipToPrevious()
+                "next" -> controls.skipToNext()
+                else -> Unit
+            }
+        }
+    }
+
+    fun playPause() {''')
