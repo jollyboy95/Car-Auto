@@ -8,6 +8,7 @@ permissions:
   contents: read
 jobs:
   build:
+    if: github.ref == 'refs/heads/development/foundation'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,20 +22,30 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
+      - name: Assign version above the previous fixed code of 415
+        run: echo "VERSION_CODE=$((415 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
       - name: Apply diagnostic patch
         run: python3 connection-test/patch.py upstream
       - name: Build APK
         working-directory: upstream
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon :app:assembleDebug -Pbetterauto.certs=dev
-      - name: Collect APK and corresponding source
+          ./gradlew --no-daemon :app:assembleDebug -Pbetterauto.certs=dev -PcarAutoVersionCode="$VERSION_CODE"
+      - name: Archive corresponding source before signing
         run: |
-          mkdir -p output
-          cp upstream/app/build/outputs/apk/debug/*.apk output/Car-Auto-connection-test.apk
-          tar --exclude=.git --exclude=.gradle --exclude=build -czf output/source.tar.gz -C upstream .
+          mkdir output
+          tar --exclude=.git --exclude=.gradle --exclude=build --exclude='*.jks' --exclude='*.keystore' --exclude='*.p12' -czf output/source.tar.gz -C upstream .
+      - name: Sign and verify APK
+        env:
+          CAR_AUTO_KEYSTORE_BASE64: ${{ secrets.CAR_AUTO_KEYSTORE_BASE64 }}
+          CAR_AUTO_STORE_PASSWORD: ${{ secrets.CAR_AUTO_STORE_PASSWORD }}
+          CAR_AUTO_KEY_ALIAS: ${{ secrets.CAR_AUTO_KEY_ALIAS }}
+          CAR_AUTO_KEY_PASSWORD: ${{ secrets.CAR_AUTO_KEY_PASSWORD }}
+        run: bash connection-test/sign.sh
       - uses: actions/upload-artifact@v4
         with:
           name: Car-Auto-full-projection-test
-          path: output/
+          path: |
+            output/Car-Auto-connection-test.apk
+            output/source.tar.gz
           if-no-files-found: error

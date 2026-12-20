@@ -180,3 +180,10 @@ strings = res/"values/strings.xml"
 s = strings.read_text()
 s = re.sub(r'(<string name="self_signed_text">)[^<]*(</string>)', r'\g<1>Car-Auto uses an independent development certificate. Some factory infotainment systems may reject it. Compatibility is not guaranteed. This is experimental software; test only while safely parked and at your own risk.\g<2>', s)
 strings.write_text(s)
+
+# Keep debug behaviour, but require a separate signing step for distribution.
+gradle = root / "app/build.gradle.kts"
+replace(gradle, "    buildTypes {", """    buildTypes {
+        getByName("debug") { signingConfig = null }""")
+replace(gradle, """versionCode = appVersion.split('.').map(String::toInt).let { (major, minor, patch) -> major * 10000 + minor * 100 + patch }""",
+        'versionCode = providers.gradleProperty("carAutoVersionCode").get().toInt()')
