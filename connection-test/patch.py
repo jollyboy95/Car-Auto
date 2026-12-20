@@ -208,6 +208,14 @@ replace(base/"MainActivity.kt", "        SettingsCard(onOpenSettings)", """     
                     CarLabel((if (selected == profile) "●  " else "○  ") + profile.title, 16.sp, colors.text)
                 }
             }
+            var lowUsb by remember { mutableStateOf(receiverPrefs.getBoolean("lowUsb", false)) }
+            Row(Modifier.fillMaxWidth().clickable {
+                lowUsb = !lowUsb
+                receiverPrefs.edit().putBoolean("lowUsb", lowUsb).apply()
+            }.padding(vertical = 14.dp)) {
+                CarLabel("Older USB receiver · " + (if (lowUsb) "On" else "Off"), 16.sp, colors.text)
+            }
+            CarLabel("Prefer lighter video modes over USB only. Reconnect to apply.", 15.sp, colors.text2, maxLines = 3)
         }""")
 replace(base/"AapService.kt", "        val newSession = AapSession(", """        val discovery = com.simoneluconi.betterauto.aap.DiscoveryProfile.load(
             getSharedPreferences("receiver", android.content.Context.MODE_PRIVATE).getString("discovery", null))
@@ -218,10 +226,19 @@ replace(base/"AapService.kt",
         "AppIcon.Sizes.take(discovery.iconCount).mapNotNull { AppIcon.png(this, it) }.takeIf { it.size == discovery.iconCount }.orEmpty()")
 replace(base/"aap/VideoChannel.kt",
         "        val index = forced ?: accepted.firstOrNull() ?: 0",
-        """        val index = compatibleVideoIndex(configs, accepted, forced)
+        """        val index = compatibleVideoIndex(configs, accepted, forced, lowBandwidthUsb)
         if (index == null) {
             EventLog.log("Video: no accepted H.264 configuration; accepted=$accepted")
             return
         }
         EventLog.log("Video: selected H.264 configuration $index")""")
 replace(base/"aap/VideoChannel.kt", 'if (forced != null) ", using $forced (forced)"', 'if (forced == index) ", using $forced (forced)"')
+replace(base/"AapService.kt", "            phoneId = if (newLink", """            lowBandwidthUsb = newLink == Link.USB &&
+                getSharedPreferences("receiver", android.content.Context.MODE_PRIVATE).getBoolean("lowUsb", false),
+            phoneId = if (newLink""")
+replace(base/"aap/AapSession.kt", "    private val phoneId: String? = null,", """    private val phoneId: String? = null,
+    private val lowBandwidthUsb: Boolean = false,""")
+replace(base/"aap/AapSession.kt", "service.mediaSinkService.videoConfigsList, projection)",
+        "service.mediaSinkService.videoConfigsList, projection, lowBandwidthUsb)")
+replace(base/"aap/VideoChannel.kt", "    private val projection: Projection,", """    private val projection: Projection,
+    private val lowBandwidthUsb: Boolean = false,""")
