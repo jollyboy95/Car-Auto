@@ -524,3 +524,14 @@ replace(navchannel, "        latest = state?.takeUnless { it.rerouting }\n      
             return
         }
         latest = state""")
+
+# The dedicated emulator can exercise the actual route engine without a vehicle.
+preview = base/"CarPreviewActivity.kt"
+replace(preview, '        setContent {', '''        setContent {
+            if (android.os.Build.HARDWARE in setOf("ranchu", "goldfish")) {
+                androidx.compose.runtime.DisposableEffect(Unit) {
+                    com.simoneluconi.betterauto.map.nav.Navigation.screenShown(this@CarPreviewActivity)
+                    onDispose { com.simoneluconi.betterauto.map.nav.Navigation.screenGone() }
+                }
+            }''')
+replace(preview, 'com.simoneluconi.betterauto.projection.ClusterMap()', 'com.simoneluconi.betterauto.projection.ClusterPreview()')

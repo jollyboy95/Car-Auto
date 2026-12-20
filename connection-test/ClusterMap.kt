@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.simoneluconi.betterauto.car.CarState
 import com.simoneluconi.betterauto.car.Viewport
@@ -44,6 +45,41 @@ internal fun ClusterMap(viewport: Viewport? = null) {
                     nav?.let { ManeuverCard(it, Modifier.padding(10.dp), compact = true) }
                 }
                 com.simoneluconi.betterauto.ui.map.MapAttribution(Modifier.align(androidx.compose.ui.Alignment.BottomStart).padding(6.dp))
+            }
+        }
+    }
+}
+
+/** Test bench only. Production HUDs render navigation messages in their own layout. */
+@Composable
+internal fun ClusterPreview() {
+    val nav by Navigation.state.collectAsStateWithLifecycle()
+    val planning by Navigation.planning.collectAsStateWithLifecycle()
+    val preview by Navigation.preview.collectAsStateWithLifecycle()
+    Column(Modifier.fillMaxSize().background(Color.Black)) {
+        Box(Modifier.weight(1f).fillMaxWidth()) { ClusterMap() }
+        CarTheme(night = true, album = null) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                val current = nav
+                val next = current?.next
+                com.simoneluconi.betterauto.ui.CarLabel("HUD preview", 16.sp, Color.LightGray)
+                if (current != null && next != null && !current.rerouting && !current.arrived) {
+                    val units = com.simoneluconi.betterauto.ui.vehicle.rememberUnits()
+                    com.simoneluconi.betterauto.ui.CarIcon(com.simoneluconi.betterauto.ui.map.iconOf(next.kind), Color.White, Modifier.size(42.dp))
+                    com.simoneluconi.betterauto.ui.CarLabel(com.simoneluconi.betterauto.ui.map.distanceText(current.toNextM, units), 28.sp, Color.White)
+                    com.simoneluconi.betterauto.ui.CarLabel(next.street ?: next.instruction, 21.sp, Color.White, Modifier.weight(1f))
+                } else {
+                    val status = when {
+                        current?.arrived == true -> "Arrived"
+                        current?.rerouting == true -> "Rerouting"
+                        preview != null -> "Route ready"
+                        planning != null -> planning.toString().lowercase().replace('_', ' ')
+                        else -> "Waiting for guidance"
+                    }
+                    com.simoneluconi.betterauto.ui.CarLabel(status, 18.sp, Color.White)
+                }
             }
         }
     }
