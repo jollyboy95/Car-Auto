@@ -30,4 +30,15 @@ class AppLinksTest {
         assertNull(tap(500f, 300f, 800))
         assertNull(AppLinks.mapTap(50f, 10f, 100, 200, 100, 50, 100, 50))
     }
+
+    @Test fun localReceiverAdvertisesMatchingVideoAndTouch() {
+        val services = LocalHeadUnit.capabilities().channelsList
+        assertEquals(listOf(1, 2), services.map { it.id })
+        val video = services[0].mediaSinkService.videoConfigsList.single()
+        assertEquals("VIDEO_800x480", video.codecResolution.name)
+        assertEquals("VIDEO_FPS_30", video.frameRate.name)
+        val input = services[1].inputSourceService.touchscreenList.single()
+        assertEquals(800, input.width)
+        assertEquals(480, input.height)
+    }
 }

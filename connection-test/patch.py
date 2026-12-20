@@ -752,6 +752,6 @@ replace(base/"MainActivity.kt", "        HostStatus()", '''        PillButton("V
         HostStatus()''')
 replace(base/"CarPreviewActivity.kt", '            if (intent.getBooleanExtra("cluster", false))', '''            if (intent.getBooleanExtra("receiver", false)) {
                 com.simoneluconi.betterauto.ui.theme.CarTheme(night = true, album = null) {
-                    ReceiverScreen { finish() }
+                    ReceiverScreen(standalone = true) { finish() }
                 }
             } else if (intent.getBooleanExtra("cluster", false))''')

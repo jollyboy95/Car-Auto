@@ -1,5 +1,6 @@
 package com.simoneluconi.betterauto
 
+import android.content.Context
 import android.graphics.SurfaceTexture
 import android.view.Surface
 import android.view.TextureView
@@ -24,23 +25,27 @@ import com.simoneluconi.betterauto.ui.theme.LocalCarColors
 import kotlinx.coroutines.flow.MutableStateFlow
 
 @Composable
-internal fun ReceiverScreen(exit: () -> Unit) {
+internal fun ReceiverScreen(standalone: Boolean = false, exit: () -> Unit) {
     val context = LocalContext.current.applicationContext
     val colors = LocalCarColors.current
-    val message = remember { MutableStateFlow("Start the head unit server in Android Auto developer settings, then connect.") }
-    val status by message.collectAsStateWithLifecycle()
+    val initial = "Start the head unit server in Android Auto developer settings, then connect."
+    val state = remember { MutableStateFlow(initial to false) }
+    val current by state.collectAsStateWithLifecycle()
+    val (status, connected) = current
     val motion by CarMotionState.state.collectAsStateWithLifecycle()
-    val demo = android.os.Build.HARDWARE in setOf("ranchu", "goldfish")
-    val parked = demo || motion == CarMotion.STANDING
-    var split by remember { mutableStateOf(true) }
+    val vehicle by com.simoneluconi.betterauto.car.VehicleData.snapshot.collectAsStateWithLifecycle()
+    val parked = motion == CarMotion.STANDING || (standalone && !vehicle.connected && motion == CarMotion.UNKNOWN)
+    val prefs = remember { context.getSharedPreferences("receiver", Context.MODE_PRIVATE) }
+    var split by remember { mutableStateOf(prefs.getBoolean("localSplit", true)) }
     var surface by remember { mutableStateOf<Surface?>(null) }
     var receiver by remember { mutableStateOf<LocalHeadUnit?>(null) }
-    val connected = receiver?.ended == false && !status.startsWith("Stopped") && !status.startsWith("No local") && !status.startsWith("Timed out") && !status.startsWith("Server ended") && !status.startsWith("Stop CarAuto")
+    val generation = remember { java.util.concurrent.atomic.AtomicLong() }
     val owner = LocalLifecycleOwner.current
     fun stop() {
+        generation.incrementAndGet()
         receiver?.close()
         receiver = null
-        message.value = "Disconnected"
+        state.value = "Disconnected" to false
     }
     DisposableEffect(owner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
@@ -52,16 +57,22 @@ internal fun ReceiverScreen(exit: () -> Unit) {
     Column(Modifier.fillMaxSize().background(colors.bg).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CarLabel("Virtual head unit", 20.sp, colors.text, Modifier.weight(1f))
-            PillButton(if (split) "Full width" else "Split", false) { split = !split }
+            PillButton(if (split) "Full width" else "Split", false) {
+                split = !split
+                prefs.edit().putBoolean("localSplit", split).apply()
+            }
             PillButton(if (!connected) "Connect" else "Disconnect", true) {
                 if (connected) stop()
                 else if (parked) surface?.let { output ->
                     receiver?.close()
-                    message.value = "Connecting"
-                    val session = LocalHeadUnit(context, output) { message.value = it }
+                    val id = generation.incrementAndGet()
+                    state.value = "Connecting" to true
+                    val session = LocalHeadUnit(context, output) { text, running ->
+                        if (generation.get() == id) state.value = text to running
+                    }
                     receiver = session
                     session.start()
-                } else message.value = "Connect while parked"
+                } else state.value = "Connect while parked" to false
             }
             PillButton("Exit", false) { stop(); exit() }
         }
@@ -86,9 +97,19 @@ internal fun ReceiverScreen(exit: () -> Unit) {
                     }
                 }, update = { view ->
                     view.setOnTouchListener { v, e ->
-                        if (parked && e.actionMasked == android.view.MotionEvent.ACTION_UP &&
-                            e.eventTime - e.downTime < 500 && e.pointerCount == 1 && v.width > 0 && v.height > 0) {
-                            receiver?.tap((e.x * 800 / v.width).toInt(), (e.y * 480 / v.height).toInt())
+                        val start = v.tag as? android.graphics.PointF
+                        val moved = start == null || kotlin.math.hypot(e.x - start.x, e.y - start.y) >
+                            android.view.ViewConfiguration.get(v.context).scaledTouchSlop
+                        when {
+                            !parked || !connected || e.pointerCount != 1 -> v.tag = null
+                            e.actionMasked == android.view.MotionEvent.ACTION_DOWN -> v.tag = android.graphics.PointF(e.x, e.y)
+                            e.actionMasked == android.view.MotionEvent.ACTION_MOVE -> if (moved) v.tag = null
+                            e.actionMasked == android.view.MotionEvent.ACTION_UP -> {
+                                if (!moved && e.eventTime - e.downTime < 500 && v.width > 0 && v.height > 0)
+                                    receiver?.tap((e.x * 800 / v.width).toInt(), (e.y * 480 / v.height).toInt())
+                                v.tag = null
+                            }
+                            else -> v.tag = null
                         }
                         true
                     }

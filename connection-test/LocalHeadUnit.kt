@@ -42,7 +42,7 @@ import kotlin.concurrent.thread
 
 /** Experimental receiver. No network listener, accounts, audio, sensors or microphone. */
 internal class LocalHeadUnit(private val context: Context, private val surface: Surface,
-    private val report: (String) -> Unit) : Closeable {
+    private val report: (String, Boolean) -> Unit) : Closeable {
     private val socket = Socket()
     private val closed = AtomicBoolean()
     private val input = Executors.newSingleThreadExecutor()
@@ -51,11 +51,10 @@ internal class LocalHeadUnit(private val context: Context, private val surface: 
     private var stream: Int? = null
     @Volatile private var rendered = false
     @Volatile private var touchReady = false
-    val ended get() = closed.get()
     private var phase = "Connecting"
     private fun status(value: String) {
         phase = value
-        if (!closed.get()) report(value)
+        if (!closed.get()) report(value, true)
     }
 
     fun start() = thread(name = "carauto-local-receiver") {
@@ -124,6 +123,7 @@ internal class LocalHeadUnit(private val context: Context, private val surface: 
                 })
             }
         } finally {
+            if (!closed.get()) report(phase, false)
             close()
             runCatching { decoder?.release() }
         }
