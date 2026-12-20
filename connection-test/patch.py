@@ -306,3 +306,7 @@ private fun UpdateCard() {
     }
 }
 ''')
+
+# Some Android devices and Mac emulator images cannot create a Vulkan map surface.
+replace(root/"gradle/libs.versions.toml", 'module = "org.maplibre.gl:android-sdk"',
+        'module = "org.maplibre.gl:android-sdk-opengl"')
