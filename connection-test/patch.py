@@ -687,7 +687,7 @@ replace(service, "        if (intent?.action == ACTION_AUDIO_CONSENT) {", """   
         if (intent?.action == ACTION_AUDIO_CONSENT) {""")
 
 # Public app discovery and optional user-directed taps on a shared navigation window.
-for filename in ("CarAppHost.kt", "MapTouch.kt"):
+for filename in ("CarAppHost.kt", "MapTouch.kt", "MapsConnection.kt"):
     (base/filename).write_bytes((source/filename).read_bytes())
 manifest = root/"app/src/main/AndroidManifest.xml"
 replace(manifest, "    <queries>", '''    <queries>
