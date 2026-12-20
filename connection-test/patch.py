@@ -9,7 +9,6 @@ def replace(path, old, new):
     s = path.read_text()
     assert s.count(old) == 1, f"Unexpected upstream source: {path}"
     path.write_text(s.replace(old, new))
-replace(base/"aap/AapSession.kt", "icons().map(ByteString::copyFrom).let { png ->", "emptyList<ByteString>().let { png ->")
 replace(base/"aap/AapSession.kt", 'send(ControlMessageType.MESSAGE_SERVICE_DISCOVERY_REQUEST_VALUE, request.build(), encrypted = true)', 'EventLog.log("Car-Auto test: discovery payload bytes=" + request.build().serializedSize)\n        send(ControlMessageType.MESSAGE_SERVICE_DISCOVERY_REQUEST_VALUE, request.build(), encrypted = true)')
 replace(base/"projection/LauncherPresentation.kt", "setContent { ProjectedLauncher(focus) }", """setContent {
                 androidx.compose.foundation.Canvas(
@@ -187,3 +186,42 @@ replace(gradle, "    buildTypes {", """    buildTypes {
         getByName("debug") { signingConfig = null }""")
 replace(gradle, """versionCode = appVersion.split('.').map(String::toInt).let { (major, minor, patch) -> major * 10000 + minor * 100 + patch }""",
         'versionCode = providers.gradleProperty("carAutoVersionCode").get().toInt()')
+
+# USB and wireless share the same post-authentication discovery exchange.
+source = Path(__file__).resolve().parent
+tests = root / "app/src/test/java/com/simoneluconi/betterauto/aap"
+tests.mkdir(parents=True, exist_ok=True)
+for dest in (base/"aap/ReceiverCompatibility.kt", tests/"ReceiverCompatibilityTest.kt"):
+    dest.write_bytes((source/dest.name).read_bytes())
+replace(base/"MainActivity.kt", "        SettingsCard(onOpenSettings)", """        SettingsCard(onOpenSettings)
+        val receiverPrefs = remember { context.getSharedPreferences("receiver", Context.MODE_PRIVATE) }
+        val profiles = com.simoneluconi.betterauto.aap.DiscoveryProfile.values()
+        var selected by remember { mutableStateOf(com.simoneluconi.betterauto.aap.DiscoveryProfile.load(receiverPrefs.getString("discovery", null))) }
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(colors.surface).padding(18.dp)) {
+            CarLabel("Car compatibility", 18.sp, colors.text, weight = FontWeight.Bold)
+            CarLabel("Start with Compact. If projection stalls after connecting, try another option and reconnect. Applies to all cars over USB and wireless.", 15.sp, colors.text2, maxLines = 6)
+            profiles.forEach { profile ->
+                Row(Modifier.fillMaxWidth().clickable {
+                    selected = profile
+                    receiverPrefs.edit().putString("discovery", profile.name).apply()
+                }.padding(vertical = 14.dp)) {
+                    CarLabel((if (selected == profile) "●  " else "○  ") + profile.title, 16.sp, colors.text)
+                }
+            }
+        }""")
+replace(base/"AapService.kt", "        val newSession = AapSession(", """        val discovery = com.simoneluconi.betterauto.aap.DiscoveryProfile.load(
+            getSharedPreferences("receiver", android.content.Context.MODE_PRIVATE).getString("discovery", null))
+        EventLog.log("Discovery profile: ${discovery.name}")
+        val newSession = AapSession(""")
+replace(base/"AapService.kt",
+        "AppIcon.Sizes.mapNotNull { AppIcon.png(this, it) }.takeIf { it.size == AppIcon.Sizes.size }.orEmpty()",
+        "AppIcon.Sizes.take(discovery.iconCount).mapNotNull { AppIcon.png(this, it) }.takeIf { it.size == discovery.iconCount }.orEmpty()")
+replace(base/"aap/VideoChannel.kt",
+        "        val index = forced ?: accepted.firstOrNull() ?: 0",
+        """        val index = compatibleVideoIndex(configs, accepted, forced)
+        if (index == null) {
+            EventLog.log("Video: no accepted H.264 configuration; accepted=$accepted")
+            return
+        }
+        EventLog.log("Video: selected H.264 configuration $index")""")
+replace(base/"aap/VideoChannel.kt", 'if (forced != null) ", using $forced (forced)"', 'if (forced == index) ", using $forced (forced)"')
