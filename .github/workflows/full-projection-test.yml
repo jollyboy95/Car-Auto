@@ -49,3 +49,37 @@ jobs:
             output/Car-Auto-connection-test.apk
             output/source.tar.gz
           if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: car-auto-foundation-releases
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Car-Auto-full-projection-test
+          path: output
+      - name: Publish signed APK and corresponding source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          code=$((415 + GITHUB_RUN_NUMBER))
+          tag="car-auto-$code"
+          latest=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
+          promote=true
+          if [[ "$latest" =~ ^car-auto-([0-9]+)$ ]] && (( BASH_REMATCH[1] >= code )); then
+            promote=false
+          fi
+          if gh release view "$tag" --json isDraft --jq .isDraft | grep -qx false; then
+            echo "Already published $tag. Keeping the original assets."
+            exit 0
+          fi
+          gh release create "$tag" output/Car-Auto-connection-test.apk output/source.tar.gz \
+            --target "$GITHUB_SHA" --latest="$promote" --title "Car Auto · Build $code" \
+            --notes "Download Car-Auto-connection-test.apk on your Android phone. Installs over permanently signed builds starting with 425. Experimental projection build. Test only while parked. Corresponding modified source is attached as source.tar.gz."
