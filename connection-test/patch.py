@@ -191,54 +191,113 @@ replace(gradle, """versionCode = appVersion.split('.').map(String::toInt).let { 
 source = Path(__file__).resolve().parent
 tests = root / "app/src/test/java/com/simoneluconi/betterauto/aap"
 tests.mkdir(parents=True, exist_ok=True)
-for dest in (base/"aap/ReceiverCompatibility.kt", tests/"ReceiverCompatibilityTest.kt"):
+for dest in (base/"aap/ReceiverTrial.kt", base/"aap/ReceiverCompatibility.kt", tests/"ReceiverCompatibilityTest.kt"):
     dest.write_bytes((source/dest.name).read_bytes())
 replace(base/"MainActivity.kt", "        SettingsCard(onOpenSettings)", """        SettingsCard(onOpenSettings)
         val receiverPrefs = remember { context.getSharedPreferences("receiver", Context.MODE_PRIVATE) }
+        var autoMode by remember { mutableStateOf(receiverPrefs.getBoolean("autoMode", true)) }
         val profiles = com.simoneluconi.betterauto.aap.DiscoveryProfile.values()
         var selected by remember { mutableStateOf(com.simoneluconi.betterauto.aap.DiscoveryProfile.load(receiverPrefs.getString("discovery", null))) }
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(colors.surface).padding(18.dp)) {
             CarLabel("Car compatibility", 18.sp, colors.text, weight = FontWeight.Bold)
-            CarLabel("Start with Compact. If projection stalls after connecting, try another option and reconnect. Applies to all cars over USB and wireless.", 15.sp, colors.text2, maxLines = 6)
-            profiles.forEach { profile ->
-                Row(Modifier.fillMaxWidth().clickable {
-                    selected = profile
-                    receiverPrefs.edit().putString("discovery", profile.name).apply()
-                }.padding(vertical = 14.dp)) {
-                    CarLabel((if (selected == profile) "●  " else "○  ") + profile.title, 16.sp, colors.text)
-                }
-            }
-            var lowUsb by remember { mutableStateOf(receiverPrefs.getBoolean("lowUsb", false)) }
             Row(Modifier.fillMaxWidth().clickable {
-                lowUsb = !lowUsb
-                receiverPrefs.edit().putBoolean("lowUsb", lowUsb).apply()
+                autoMode = !autoMode
+                receiverPrefs.edit().putBoolean("autoMode", autoMode).apply()
             }.padding(vertical = 14.dp)) {
-                CarLabel("Older USB receiver · " + (if (lowUsb) "On" else "Off"), 16.sp, colors.text)
+                CarLabel("Automatic · " + (if (autoMode) "On" else "Off"), 16.sp, colors.text)
             }
-            CarLabel("Prefer lighter video modes over USB only. Reconnect to apply.", 15.sp, colors.text2, maxLines = 3)
+            if (autoMode) {
+                CarLabel("Remembers each receiver on this phone. If setup stalls, reconnect to try the next setting.", 15.sp, colors.text2, maxLines = 5)
+            } else {
+                profiles.forEach { profile ->
+                    Row(Modifier.fillMaxWidth().clickable {
+                        selected = profile
+                        receiverPrefs.edit().putString("discovery", profile.name).apply()
+                    }.padding(vertical = 14.dp)) {
+                        CarLabel((if (selected == profile) "●  " else "○  ") + profile.title, 16.sp, colors.text)
+                    }
+                }
+                var lowUsb by remember { mutableStateOf(receiverPrefs.getBoolean("lowUsb", false)) }
+                Row(Modifier.fillMaxWidth().clickable {
+                    lowUsb = !lowUsb
+                    receiverPrefs.edit().putBoolean("lowUsb", lowUsb).apply()
+                }.padding(vertical = 14.dp)) {
+                    CarLabel("Older USB receiver · " + (if (lowUsb) "On" else "Off"), 16.sp, colors.text)
+                }
+                CarLabel("Prefer lighter video modes over USB only. Reconnect to apply.", 15.sp, colors.text2, maxLines = 3)
+            }
         }""")
-replace(base/"AapService.kt", "        val newSession = AapSession(", """        val discovery = com.simoneluconi.betterauto.aap.DiscoveryProfile.load(
-            getSharedPreferences("receiver", android.content.Context.MODE_PRIVATE).getString("discovery", null))
-        EventLog.log("Discovery profile: ${discovery.name}")
+replace(base/"AapService.kt", "        val newSession = AapSession(", """        val settings = getSharedPreferences("receiver", android.content.Context.MODE_PRIVATE)
+        val learned = getSharedPreferences("receiver_trials", android.content.Context.MODE_PRIVATE)
+        lateinit var current: AapSession
+        val trial = com.simoneluconi.betterauto.aap.ReceiverTrial(
+            newLink == Link.USB, receiverId,
+            if (settings.getBoolean("autoMode", true)) null else
+                com.simoneluconi.betterauto.aap.DiscoveryProfile.load(settings.getString("discovery", null)),
+            settings.getBoolean("lowUsb", false),
+            { learned.getString(it, null) },
+            { key, value -> main.post {
+                if (session === current) {
+                    learned.edit().putString(key, value).apply()
+                    EventLog.log("Receiver setting for next connection: $value")
+                }
+            } },
+            { action -> main.postDelayed({ if (session === current) action() }, 10000L) },
+        )
         val newSession = AapSession(""")
 replace(base/"AapService.kt",
         "AppIcon.Sizes.mapNotNull { AppIcon.png(this, it) }.takeIf { it.size == AppIcon.Sizes.size }.orEmpty()",
-        "AppIcon.Sizes.take(discovery.iconCount).mapNotNull { AppIcon.png(this, it) }.takeIf { it.size == discovery.iconCount }.orEmpty()")
+        "AppIcon.Sizes.take(trial.profile.iconCount).mapNotNull { AppIcon.png(this, it) }.takeIf { it.size == trial.profile.iconCount }.orEmpty()")
 replace(base/"aap/VideoChannel.kt",
         "        val index = forced ?: accepted.firstOrNull() ?: 0",
-        """        val index = compatibleVideoIndex(configs, accepted, forced, lowBandwidthUsb)
+        """        val index = compatibleVideoIndex(configs, accepted, forced, trial?.lowUsb == true)
         if (index == null) {
             EventLog.log("Video: no accepted H.264 configuration; accepted=$accepted")
             return
         }
         EventLog.log("Video: selected H.264 configuration $index")""")
 replace(base/"aap/VideoChannel.kt", 'if (forced != null) ", using $forced (forced)"', 'if (forced == index) ", using $forced (forced)"')
-replace(base/"AapService.kt", "            phoneId = if (newLink", """            lowBandwidthUsb = newLink == Link.USB &&
-                getSharedPreferences("receiver", android.content.Context.MODE_PRIVATE).getBoolean("lowUsb", false),
-            phoneId = if (newLink""")
-replace(base/"aap/AapSession.kt", "    private val phoneId: String? = null,", """    private val phoneId: String? = null,
-    private val lowBandwidthUsb: Boolean = false,""")
-replace(base/"aap/AapSession.kt", "service.mediaSinkService.videoConfigsList, projection)",
-        "service.mediaSinkService.videoConfigsList, projection, lowBandwidthUsb)")
-replace(base/"aap/VideoChannel.kt", "    private val projection: Projection,", """    private val projection: Projection,
-    private val lowBandwidthUsb: Boolean = false,""")
+service = base/"AapService.kt"
+session = base/"aap/AapSession.kt"
+video = base/"aap/VideoChannel.kt"
+replace(service, 'newLink: Link, label: String)', 'newLink: Link, label: String, receiverId: String = "tcp:$label")')
+replace(service, 'Link.USB, "${accessory.manufacturer} ${accessory.model}")',
+        '''Link.USB, "${accessory.manufacturer} ${accessory.model}",
+            "usb:${accessory.manufacturer}|${accessory.model}|${runCatching { accessory.serial }.getOrNull().orEmpty()}")''')
+replace(service, 'Link.NETWORK, getString(R.string.wireless_title))',
+        'Link.NETWORK, getString(R.string.wireless_title), "wireless:$address")')
+replace(service, '        session = newSession', '        current = newSession\n        session = newSession')
+replace(service, '            phoneId = if (newLink', '            trial = trial,\n            phoneId = if (newLink')
+replace(base/"aap/AapTls.kt", '    private fun peerName() =', '''    fun receiverFingerprint() = runCatching {
+        java.security.MessageDigest.getInstance("SHA-256").digest(engine.session.peerCertificates.first().encoded)
+            .joinToString("") { "%02x".format(it) }
+    }.getOrDefault("")
+
+    private fun peerName() =''')
+replace(session, '    private val phoneId: String? = null,', '''    private val phoneId: String? = null,
+    private val trial: ReceiverTrial? = null,''')
+replace(session, '        val request = ServiceDiscoveryRequest.newBuilder()', '''        if (auth.status == 0) {
+            trial?.begin(if (transport.kind == "USB") tls.receiverFingerprint() else "")
+            EventLog.log("Receiver discovery: ${trial?.profile}, low USB: ${trial?.lowUsb}")
+        }
+        val request = ServiceDiscoveryRequest.newBuilder()''')
+replace(session, '        val services = response.channelsList', '''        trial?.discovered()
+        val services = response.channelsList
+        if (services.none { it.isVideoSink() && it.isMainDisplay() }) trial?.stalled("ready")''')
+replace(session, 'service.mediaSinkService.videoConfigsList, projection)',
+        'service.mediaSinkService.videoConfigsList, projection, trial)')
+replace(video, '    private val projection: Projection,', '''    private val projection: Projection,
+    private val trial: ReceiverTrial? = null,''')
+replace(video, '-> window.release(ackedMessages(msg.payload))', '''-> {
+                window.release(ackedMessages(msg.payload))
+                if (focused && started) trial?.acknowledged()
+            }''')
+replace(video, '            send(MediaMessageId.MEDIA_MESSAGE_DATA_VALUE, payload)', '''            send(MediaMessageId.MEDIA_MESSAGE_DATA_VALUE, payload)
+            trial?.frame()''')
+replace(video, '        if (focused == wasFocused) return', '''        if (!focused) trial?.pause()
+        if (focused == wasFocused) return''')
+for marker in ('Video: no accepted H.264 configuration;', 'Video: configuration rejected ('):
+    replace(video, '            EventLog.log("' + marker, '            trial?.stalled("ready")\n            EventLog.log("' + marker)
+replace(session, '            if (!established && !closedByPhone && !problemReported)',
+        '''            if (!closedByPhone && !problemReported) trial?.dropped()
+            if (!established && !closedByPhone && !problemReported)''')

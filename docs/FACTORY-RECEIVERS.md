@@ -1,6 +1,10 @@
 # Factory Android Auto receivers
 
-Use the phone home screen’s **Car compatibility** section while parked. The selection applies to the next connection, across all cars and both USB and wireless. Choose Compact again after testing.
+**Automatic** is on by default. Leave it on and connect while parked. New receivers start with Compact. After successful authentication, a discovery timeout (10 seconds) or unexplained connection drop queues the next discovery profile for the next session. An accepted video stream with three acknowledgements saves the current choice. A stalled USB stream tries a lower pixel rate first. Late success takes precedence over a timeout. The app does not force a disconnect. If the car does not retry automatically, reconnect it.
+
+Wireless uses the paired device address. USB uses accessory details, the serial when provided and the receiver certificate fingerprint when available. Only a hashed lookup key and settings are stored on the phone. Identical receivers without unique identifiers can share settings. USB and wireless learn separately. Acknowledgements indicate receipt, not a guarantee the picture looks correct.
+
+Turn Automatic off for manual testing. Manual choices apply to all cars until Automatic is turned on again. They do not overwrite learned settings.
 
 * **Compact** omits launcher icons, preserving the H7 discovery request.
 * **Small** sends only the 64 px icon.
