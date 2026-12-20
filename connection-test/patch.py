@@ -656,3 +656,32 @@ replace(display, "    fun tap(x: Float, y: Float) = worker.execute {", """    fu
         if (!parked()) return@execute""")
 replace(display, "    fun scroll(x: Float, y: Float, width: Int, height: Int, steps: Int) {", """    fun scroll(x: Float, y: Float, width: Int, height: Int, steps: Int) {
         if (!parked()) return""")
+
+# Explicit navigation sharing is separate from the audio-only consent path.
+(base/"NavigationShare.kt").write_bytes((source/"NavigationShare.kt").read_bytes())
+replace(base/"MainActivity.kt", "        NavigationCard()", "        NavigationShareControls()\n        NavigationCard()")
+service = base/"AapService.kt"
+replace(service, "        session = newSession", """        NavigationShare.disconnect()
+        session = newSession
+        NavigationShare.connection.value = android.os.SystemClock.elapsedRealtimeNanos()""")
+replace(service, "        if (session !== ended) return", """        if (session !== ended) return
+        NavigationShare.disconnect()""")
+replace(service, "    override fun onDestroy() {", """    override fun onDestroy() {
+        NavigationShare.disconnect()""")
+replace(service, "        if (intent?.action == ACTION_AUDIO_CONSENT) {", """        if (intent?.action == NavigationShare.ACTION) {
+            val grant = IntentCompat.getParcelableExtra(intent, EXTRA_RESULT_DATA, Intent::class.java)
+            if (session == null) {
+                stopSelf()
+            } else if (grant != null && intent.getLongExtra("connection", -1L) == NavigationShare.connection.value) {
+                runCatching {
+                    foregroundTypes = foregroundTypes or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                    startForeground(NOTIFICATION_ID, buildNotification(), foregroundTypes)
+                    NavigationShare.start(this, grant)
+                }.onFailure {
+                    NavigationShare.stop()
+                    android.widget.Toast.makeText(this, "Could not start sharing. Try again while parked.", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+            return START_NOT_STICKY
+        }
+        if (intent?.action == ACTION_AUDIO_CONSENT) {""")

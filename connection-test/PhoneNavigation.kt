@@ -23,6 +23,15 @@ import com.simoneluconi.betterauto.ui.theme.LocalCarColors
 internal fun PhoneNavigation(settings: LauncherSettings, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val colors = LocalCarColors.current
+    val sharing by com.simoneluconi.betterauto.NavigationShare.active.collectAsStateWithLifecycle()
+    val section by settings.section.collectAsStateWithLifecycle()
+    if (sharing) {
+        if (section == Section.MAP) com.simoneluconi.betterauto.SharedNavigation(modifier)
+        else Box(modifier, contentAlignment = androidx.compose.ui.Alignment.Center) {
+            AppTile("Show shared navigation", true, icon = {}) { settings.setSection(Section.MAP) }
+        }
+        return
+    }
     val motion by CarMotionState.state.collectAsStateWithLifecycle()
     val emulator = android.os.Build.HARDWARE in setOf("ranchu", "goldfish")
     val apps = remember(context) {
@@ -33,7 +42,8 @@ internal fun PhoneNavigation(settings: LauncherSettings, modifier: Modifier = Mo
     val message = when {
         apps.isEmpty() -> "Install Google Maps or Waze on your phone."
         emulator -> "Mac preview opens the installed app on the emulator. Use Back to return."
-        !ready -> "To display phone navigation here, use Android 14 or newer and enable Shizuku."
+        android.os.Build.VERSION.SDK_INT < 34 -> "Phone navigation sharing requires Android 14 or newer."
+        !ready -> "On Android 14+, open CarAuto on your phone and tap Share navigation while parked. Choose one app only."
         motion != CarMotion.STANDING -> "Choose your navigation app while parked."
         else -> "Start your route while parked. The map becomes read-only when moving."
     }
