@@ -629,3 +629,30 @@ replace(screen, "if (fullscreen && touchscreen && !panel && !secure)", "if (!rea
 replace(screen, "                if (panel) {", "                if (panel && !readOnly) {")
 replace(screen, "    var panel by remember { mutableStateOf(false) }", """    var panel by remember { mutableStateOf(false) }
     LaunchedEffect(readOnly, app) { if (readOnly) panel = false }""")
+
+# Exclude the old map renderer, its native libraries, and its preview-only tools.
+replace(root/"app/build.gradle.kts", "    implementation(libs.maplibre.android)\n", "")
+replace(launcher, "import com.simoneluconi.betterauto.ui.map.MapScreen\n", "")
+replace(base/"ui/widgets/HomeWidgets.kt", "import com.simoneluconi.betterauto.ui.map.MapWidget\n", "")
+for name in ("map/MapStyle.kt", "ui/map/CarMap.kt", "ui/map/MapScreen.kt", "ui/map/MapWidget.kt"):
+    (base/name).unlink()
+for name in ("map/MapStyleTest.kt", "ui/map/OverviewPaddingTest.kt", "ui/map/SpeedZoomTest.kt"):
+    (tests.parent/name).unlink()
+debug = root/"app/src/debug/java/com/simoneluconi/betterauto"
+(debug/"MapLagProbe.kt").unlink()
+section_edit(debug/"DebugInputReceiver.kt", '        intent.getStringExtra("mapDrive")', '        if (intent.hasExtra("trips"))', "")
+section_edit(base/"PhoneSettingsSections.kt", '        Section("route_server"', '            summary = { routeServerSummary() }) { RouteServerPhoneSettings() },', "")
+replace(base/"PhoneSettingsSections.kt", '            summary = { routeServerSummary() }) { RouteServerPhoneSettings() },', "")
+(res/"raw/map_style.json").unlink()
+section_edit(base/"settings/SettingsCatalog.kt", '        ChoiceSetting(\n            "phone_apps_moving"', '        ChoiceSetting(\n            "phone_app_size"', "")
+replace(screen, "    val whileMoving by settings.phoneAppsWhileMoving.collectAsStateWithLifecycle()\n", "")
+replace(display, "    fun key(keyCode: Int, down: Boolean, shift: Boolean = false) = worker.execute {", """    private fun parked() = com.simoneluconi.betterauto.car.CarMotionState.state.value == com.simoneluconi.betterauto.car.CarMotion.STANDING
+
+    fun key(keyCode: Int, down: Boolean, shift: Boolean = false) = worker.execute {
+        if (down && !parked()) return@execute""")
+replace(display, "    fun touch(pointerId: Int, action: Int, x: Float, y: Float) = worker.execute {", """    fun touch(pointerId: Int, action: Int, x: Float, y: Float) = worker.execute {
+        if (!parked() && action != MotionEvent.ACTION_CANCEL && action != MotionEvent.ACTION_UP) return@execute""")
+replace(display, "    fun tap(x: Float, y: Float) = worker.execute {", """    fun tap(x: Float, y: Float) = worker.execute {
+        if (!parked()) return@execute""")
+replace(display, "    fun scroll(x: Float, y: Float, width: Int, height: Int, steps: Int) {", """    fun scroll(x: Float, y: Float, width: Int, height: Int, steps: Int) {
+        if (!parked()) return""")
