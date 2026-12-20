@@ -9,14 +9,15 @@ def replace(path, old, new):
     s = path.read_text()
     assert s.count(old) == 1, f"Unexpected upstream source: {path}"
     path.write_text(s.replace(old, new))
-replace(base/"aap/AapSession.kt", 'send(ControlMessageType.MESSAGE_SERVICE_DISCOVERY_REQUEST_VALUE, request.build(), encrypted = true)', 'EventLog.log("Car-Auto test: discovery payload bytes=" + request.build().serializedSize)\n        send(ControlMessageType.MESSAGE_SERVICE_DISCOVERY_REQUEST_VALUE, request.build(), encrypted = true)')
+replace(base/"aap/AapSession.kt", 'send(ControlMessageType.MESSAGE_SERVICE_DISCOVERY_REQUEST_VALUE, request.build(), encrypted = true)', 'EventLog.log("CarAuto: discovery payload bytes=" + request.build().serializedSize)\n        send(ControlMessageType.MESSAGE_SERVICE_DISCOVERY_REQUEST_VALUE, request.build(), encrypted = true)')
 replace(root/"app/build.gradle.kts", 'applicationId = "com.simoneluconi.betterauto"', 'applicationId = "com.carauto.connectiontest"')
 
 # Rebrand visible resources, not protocol identities or copyright notices.
 for path in (root/"app/src/main/res").glob("values*/strings.xml"):
     s = path.read_text()
     import re
-    s = re.sub(r'(<string name="app_name">)[^<]*(</string>)', r'\g<1>Car-Auto\g<2>', s)
+    s = re.sub(r"(?i)\bbetter[ -]?auto\b", "CarAuto", s)
+    s = re.sub(r'(<string name="app_name">)[^<]*(</string>)', r'\g<1>CarAuto\g<2>', s)
     path.write_text(s)
 res = root/"app/src/main/res"
 (res/"drawable").mkdir(exist_ok=True)
@@ -28,7 +29,7 @@ res = root/"app/src/main/res"
 replace(root/"app/src/main/AndroidManifest.xml", 'android:icon="@mipmap/ic_launcher"', 'android:icon="@drawable/carauto_brand"')
 # Keep attribution visible in the packaged app.
 assets = root/"app/src/main/assets"
-(assets/"CAR-AUTO-ATTRIBUTION.txt").write_text("Car-Auto is a modified version of BetterAuto by simoneluconi and contributors.\\nUpstream: https://github.com/simoneluconi/BetterAuto\\nGPL-3.0; corresponding modified source: https://github.com/jollyboy95/Car-Auto\\n")
+(assets/"CAR-AUTO-ATTRIBUTION.txt").write_text("CarAuto is a modified version of BetterAuto by simoneluconi and contributors.\\nUpstream: https://github.com/simoneluconi/BetterAuto\\nGPL-3.0; corresponding modified source: https://github.com/jollyboy95/Car-Auto\\n")
 
 # Use the same full launcher for the car and the local preview.
 home = base/"settings/HomeArrangement.kt"
@@ -58,7 +59,7 @@ replace(base/"MainActivity.kt", "prefs.edit { putBoolean(KEY_SELF_SIGNED_SHOWN, 
 # Update certificate warning without changing certificate or trust checks.
 strings = res/"values/strings.xml"
 s = strings.read_text()
-s = re.sub(r'(<string name="self_signed_text">)[^<]*(</string>)', r'\g<1>Car-Auto uses an independent development certificate. Some factory infotainment systems may reject it. Compatibility is not guaranteed. This is experimental software; test only while safely parked and at your own risk.\g<2>', s)
+s = re.sub(r'(<string name="self_signed_text">)[^<]*(</string>)', r'\g<1>CarAuto uses an independent development certificate. Some factory infotainment systems may reject it. Compatibility is not guaranteed. This is experimental software; test only while safely parked and at your own risk.\g<2>', s)
 strings.write_text(s)
 
 # Keep debug behaviour, but require a separate signing step for distribution.
@@ -272,7 +273,7 @@ private fun UpdateCard() {
     LaunchedEffect(Unit) { checkLatest() }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(colors.surface).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        CarLabel("Car Auto · Build $installed", 18.sp, colors.text, weight = FontWeight.Bold)
+        CarLabel("CarAuto · Build $installed", 18.sp, colors.text, weight = FontWeight.Bold)
         CarLabel(message, 15.sp, colors.text2, maxLines = 4)
         if (!busy) {
             val next = release
@@ -284,7 +285,7 @@ private fun UpdateCard() {
             }
             PillButton(label, primary = next != null, modifier = Modifier.fillMaxWidth()) {
                 if (ready != null) {
-                    message = "If prompted, allow installs from Car Auto, then return and tap Install again. Update only while parked."
+                    message = "If prompted, allow installs from CarAuto, then return and tap Install again. Update only while parked."
                     runCatching { GitHubUpdate.install(context, ready) }.onFailure {
                         message = "Android could not open the installer. Use GitHub Releases."
                     }
@@ -310,3 +311,19 @@ private fun UpdateCard() {
 # Some Android devices and Mac emulator images cannot create a Vulkan map surface.
 replace(root/"gradle/libs.versions.toml", 'module = "org.maplibre.gl:android-sdk"',
         'module = "org.maplibre.gl:android-sdk-opengl"')
+
+# The source archive and packaged attribution retain the upstream authors and licence.
+# Keep class names, authentication redirects and preference keys unchanged.
+replace(base/"OpenSourceLicences.kt", '"https://github.com/simoneluconi/BetterAuto"',
+        '"https://github.com/jollyboy95/Car-Auto/tree/development/foundation"')
+replace(res/"raw/map_style.json", '"name": "BetterAuto"', '"name": "CarAuto"')
+for path in base.rglob("*.kt"):
+    original = path.read_text()
+    branded = original.replace('"BetterAuto (https://github.com/simoneluconi/BetterAuto)"',
+                                '"CarAuto (https://github.com/jollyboy95/Car-Auto)"')
+    branded = branded.replace('"BetterAuto', '"CarAuto')
+    if original != branded:
+        path.write_text(branded)
+for path in res.glob("values*/strings.xml"):
+    if re.search(r"(?i)\bbetter[ -]?auto\b", path.read_text()):
+        raise ValueError(f"Unexpected old app name in {path}")
