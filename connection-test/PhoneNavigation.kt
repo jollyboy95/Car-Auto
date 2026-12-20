@@ -26,7 +26,7 @@ internal fun PhoneNavigation(settings: LauncherSettings, modifier: Modifier = Mo
     val sharing by com.simoneluconi.betterauto.NavigationShare.active.collectAsStateWithLifecycle()
     val section by settings.section.collectAsStateWithLifecycle()
     if (sharing) {
-        if (section == Section.MAP) com.simoneluconi.betterauto.SharedNavigation(modifier)
+        if (section == Section.MAP) com.simoneluconi.betterauto.NavigationDashboard(modifier)
         else Box(modifier, contentAlignment = androidx.compose.ui.Alignment.Center) {
             AppTile("Show shared navigation", true, icon = {}) { settings.setSection(Section.MAP) }
         }

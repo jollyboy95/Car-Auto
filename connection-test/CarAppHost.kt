@@ -9,8 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.simoneluconi.betterauto.media.NowPlaying
 import com.simoneluconi.betterauto.ui.CarLabel
 import com.simoneluconi.betterauto.ui.theme.LocalCarColors
 import kotlinx.coroutines.Dispatchers
@@ -77,20 +75,5 @@ internal fun HostStatus() {
                 CarLabel("This checks connections only. A response does not grant access to maps or guidance.", 15.sp, colors.text2, maxLines = 3)
             }
         }
-    }
-}
-
-@Composable
-internal fun SpotifyBar() {
-    val track by NowPlaying.track.collectAsStateWithLifecycle()
-    val current = track?.takeIf { it.packageName == AppLinks.SPOTIFY } ?: return
-    Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        CarLabel(current.title.ifBlank { "Spotify" }, 16.sp, androidx.compose.ui.graphics.Color.White, Modifier.weight(1f))
-        PillButton("Previous", false) { NowPlaying.spotifyControl("previous") }
-        PillButton(if (current.playing) "Pause" else "Play", true) {
-            NowPlaying.spotifyControl(if (current.playing) "pause" else "play")
-        }
-        PillButton("Next", false) { NowPlaying.spotifyControl("next") }
     }
 }

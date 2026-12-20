@@ -223,9 +223,5 @@ internal fun SharedNavigation(modifier: Modifier) {
                 }
             }
         }, modifier = Modifier.fillMaxWidth().weight(1f))
-        SpotifyBar()
-        val target by NavigationShare.touchTarget.collectAsStateWithLifecycle()
-        val motion by com.simoneluconi.betterauto.car.CarMotionState.state.collectAsStateWithLifecycle()
-        CarLabel(if (target != null && motion == com.simoneluconi.betterauto.car.CarMotion.STANDING) "Parked taps · Keep the shared map open on your phone" else "Phone sharing · View only", 15.sp, Color.White, Modifier.padding(8.dp))
     }
 }

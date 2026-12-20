@@ -21,3 +21,4 @@ edit(src/"NavigationShare.kt", '        LauncherSettings.get(context).setSection
         }, Handler(Looper.getMainLooper()))''')
 (src/"WazePreview.kt").write_bytes(Path(__file__).with_name("WazePreview.kt").read_bytes())
 edit(app/"src/main/AndroidManifest.xml", "CarAuto parked map taps", "Waze preview parked taps")
+(src/"PreviewAudio.kt").write_bytes(Path(__file__).with_name("PreviewAudio.kt").read_bytes())

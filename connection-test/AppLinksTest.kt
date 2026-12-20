@@ -15,6 +15,12 @@ class AppLinksTest {
         assertFalse(AppLinks.canMirror("other", "other", false, false))
     }
 
+    @Test fun spotifySessionErrors() {
+        assertEquals("Sign in to Spotify on your phone", AppLinks.spotifyError("Please login to use Spotify. [110]"))
+        assertEquals("Check Spotify on your phone", AppLinks.spotifyError(null))
+        assertEquals("Offline", AppLinks.spotifyError("Offline"))
+    }
+
     @Test fun spotifyRequests() {
         assertEquals("Road Trip", AppLinks.spotifyQuery("Road Trip on Spotify!", "another.player"))
         assertEquals("Road Trip", AppLinks.spotifyQuery("Road Trip", AppLinks.SPOTIFY))

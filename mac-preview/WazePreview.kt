@@ -31,8 +31,14 @@ class WazePreview : ComponentActivity() {
         setContent { CarTheme(true, null) {
             Column(Modifier.fillMaxSize().background(Color.Black).systemBarsPadding()
                 .verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                CarLabel("CarAuto · Waze test", 22.sp, Color.White)
+                CarLabel("CarAuto · Dashboard", 22.sp, Color.White)
                 NavigationShareControls()
+                PillButton("Open Spotify", false, Modifier.fillMaxWidth()) {
+                    packageManager.getLaunchIntentForPackage(AppLinks.SPOTIFY)?.let { startActivity(it) }
+                }
+                PillButton("Media access", false, Modifier.fillMaxWidth()) {
+                    startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                }
             }
         } }
     }
@@ -43,25 +49,33 @@ class WazeDashboard : ComponentActivity() {
         super.onCreate(state)
         if (Build.HARDWARE != "ranchu" || display?.displayId == 0) { finish(); return }
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
-        setContent { CarTheme(true, null) {
+        val settings = com.simoneluconi.betterauto.settings.LauncherSettings.get(this)
+        settings.setSection(com.simoneluconi.betterauto.settings.Section.MAP)
+        setContent {
             val sharing by NavigationShare.active.collectAsState()
-            val enabled by MapTouch.available.collectAsState()
-            val target by NavigationShare.touchTarget.collectAsState()
-            Row(Modifier.fillMaxSize().background(Color(0xff101827)).systemBarsPadding()) {
-                Column(Modifier.width(215.dp).fillMaxHeight().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    CarLabel("CarAuto", 30.sp, Color.White)
-                    CarLabel("Waze · Mac preview", 17.sp, Color.White)
-                    CarLabel(if (!sharing) "Choose Waze on the phone display" else if (enabled && target == AppLinks.WAZE) "Parked taps enabled" else "View only", 16.sp, Color(0xff87dfcd), maxLines = 5)
-                    if (sharing) {
-                        if (enabled) PillButton(if (target == null) "Enable Waze taps" else "Disable taps", false) {
-                            NavigationShare.touchTarget.value = if (target == null) AppLinks.WAZE else null
-                        }
-                        PillButton("Stop sharing", false) { NavigationShare.stop() }
-                    }
-                }
-                if (sharing) SharedNavigation(Modifier.weight(1f).fillMaxHeight())
+            var test by remember { mutableStateOf(false) }
+            LaunchedEffect(sharing) {
+                if (sharing) settings.setSection(com.simoneluconi.betterauto.settings.Section.MAP)
+                else test = false
             }
-        } }
+            DisposableEffect(test) {
+                val sample = if (test) PreviewAudio(this@WazeDashboard) else null
+                onDispose { sample?.close() }
+            }
+            CompositionLocalProvider(LocalTestSession provides test, LocalAudioTest provides {
+                PillButton(if (test) "Spotify" else "Test audio", false) { test = !test }
+            }) {
+                com.simoneluconi.betterauto.ui.launcher.LauncherRoot(Modifier.systemBarsPadding())
+            }
+        }
+    }
+    override fun onStart() {
+        super.onStart()
+        com.simoneluconi.betterauto.media.NowPlaying.acquire(this)
+    }
+    override fun onStop() {
+        com.simoneluconi.betterauto.media.NowPlaying.release()
+        super.onStop()
     }
     override fun onDestroy() {
         if (!isChangingConfigurations) {

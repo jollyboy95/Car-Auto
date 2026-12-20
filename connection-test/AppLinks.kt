@@ -10,6 +10,16 @@ internal object AppLinks {
     fun canMirror(top: String?, opened: String?, secure: Boolean, failed: Boolean) =
         top != null && top == opened && top in navigation && !secure && !failed
 
+    fun spotifyError(message: String?): String {
+        val text = message.orEmpty().trim()
+        return when {
+            text.contains("login", true) || text.contains("log in", true) || text.contains("sign in", true) ->
+                "Sign in to Spotify on your phone"
+            text.isBlank() -> "Check Spotify on your phone"
+            else -> text
+        }
+    }
+
     fun spotifyQuery(text: String, selected: String?): String? {
         val match = Regex("""(?i)^(.+?)\s+on\s+spotify[.!?]*$""").matchEntire(text.trim())
         return match?.groupValues?.get(1)?.trim() ?: text.trim().takeIf { selected == SPOTIFY }
