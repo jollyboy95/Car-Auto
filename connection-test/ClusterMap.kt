@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -40,6 +41,8 @@ internal fun ClusterMap(viewport: Viewport? = null) {
     CarTheme(night = rememberNight(context, settings, mode, night), album = null) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             BoxWithConstraints(bounds) {
+                val mirror = remember { context.getSharedPreferences("receiver", 0).getBoolean("mirrorMaps", false) }
+                if (viewport != null && mirror && nav == null && ParkedMapsMirror()) return@BoxWithConstraints
                 CarMap(camera, direction, false, Modifier.fillMaxSize(), corner = 0.dp, arrow = 42.dp, autoZoom = true)
                 if (maxWidth >= 360.dp && maxHeight >= 210.dp) {
                     nav?.let { ManeuverCard(it, Modifier.padding(10.dp), compact = true) }
@@ -83,4 +86,31 @@ internal fun ClusterPreview() {
             }
         }
     }
+}
+
+@Composable
+private fun ParkedMapsMirror(): Boolean {
+    val top by PhoneAppDisplay.topApp.collectAsStateWithLifecycle()
+    val opened by PhoneAppDisplay.open.collectAsStateWithLifecycle()
+    val secure by PhoneAppDisplay.secure.collectAsStateWithLifecycle()
+    val problem by PhoneAppDisplay.problem.collectAsStateWithLifecycle()
+    val motion by com.simoneluconi.betterauto.car.CarMotionState.state.collectAsStateWithLifecycle()
+    if (top != com.simoneluconi.betterauto.AppLinks.MAPS || opened != top || secure || problem != null ||
+        motion != com.simoneluconi.betterauto.car.CarMotion.STANDING) return false
+
+    val frame by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null) {
+        while (true) {
+            val view = PhoneAppDisplay.mapView.get()
+            value = if (view != null && view.isAvailable && view.isShown && view.isAttachedToWindow &&
+                view.width > 0 && view.height > 0 && !PhoneAppDisplay.secure.value &&
+                PhoneAppDisplay.topApp.value == com.simoneluconi.betterauto.AppLinks.MAPS) {
+                val scale = minOf(1f, 800f / view.width, 480f / view.height)
+                runCatching { view.getBitmap((view.width * scale).toInt(), (view.height * scale).toInt())?.asImageBitmap() }.getOrNull()
+            } else null
+            kotlinx.coroutines.delay(400)
+        }
+    }
+    val image = frame ?: return false
+    androidx.compose.foundation.Image(image, "Google Maps while parked", Modifier.fillMaxSize())
+    return true
 }

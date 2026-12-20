@@ -605,3 +605,27 @@ replace(apps, '            item(span = { GridItemSpan(maxLineSpan) }) { GroupTit
             item(span = { GridItemSpan(maxLineSpan) }) { GroupTitle("Colour theme") }''')
 replace(apps, '                items(media, key =', '                items(media.filterNot { it.packageName == com.simoneluconi.betterauto.AppLinks.SPOTIFY }, key =')
 replace(apps, 'if (homes.isNotEmpty() || media.isNotEmpty())', 'if (homes.isNotEmpty() || media.any { it.packageName != com.simoneluconi.betterauto.AppLinks.SPOTIFY })')
+
+# The cluster may sample only the app display, never the phone's main display.
+display = base/"projection/PhoneAppDisplay.kt"
+replace(display, "    val open: StateFlow<String?> = _open", """    val open: StateFlow<String?> = _open
+    private val confirmedTop = MutableStateFlow<String?>(null)
+    val topApp: StateFlow<String?> = confirmedTop
+    @Volatile var mapView = java.lang.ref.WeakReference<android.view.TextureView>(null)""")
+replace(display, "        override fun onTopApp(packageName: String?) {", """        override fun onTopApp(packageName: String?) {
+            confirmedTop.value = packageName""")
+replace(display, "        override fun onEmpty() {", """        override fun onEmpty() {
+            confirmedTop.value = null""")
+replace(display, "        if (packageName != _open.value) _secure.value = false", """        if (packageName != _open.value) {
+            confirmedTop.value = null
+            _secure.value = false
+        }""")
+replace(base/"ui/apps/PhoneAppScreen.kt", "                    surfaceTextureListener = pictureListener", """                    surfaceTextureListener = pictureListener
+                    PhoneAppDisplay.mapView = java.lang.ref.WeakReference(this)""")
+replace(base/"MainActivity.kt", '            var clusterMap by remember', '''            var mirrorMaps by remember { mutableStateOf(receiverPrefs.getBoolean("mirrorMaps", false)) }
+            PillButton("Google Maps on cluster while parked · " + if (mirrorMaps) "On" else "Off", primary = false, modifier = Modifier.fillMaxWidth()) {
+                mirrorMaps = !mirrorMaps
+                receiverPrefs.edit().putBoolean("mirrorMaps", mirrorMaps).apply()
+            }
+            CarLabel("Experimental. Mirrors the Maps phone view while stationary, including visible personal details. CarAuto guidance takes priority. Reconnect after changing.", 15.sp, colors.text2, maxLines = 5)
+            var clusterMap by remember''')
