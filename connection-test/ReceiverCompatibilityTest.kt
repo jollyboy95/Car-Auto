@@ -97,3 +97,22 @@ class ReceiverCompatibilityTest {
         assertEquals(DiscoveryProfile.COMPACT, start("car").profile)
     }
 }
+
+class GitHubUpdateTest {
+    @Test fun acceptsOnlyTheExpectedSignedReleaseAsset() {
+        val url = "https://github.com/jollyboy95/Car-Auto/releases/download/car-auto-430/Car-Auto-connection-test.apk"
+        val asset = org.json.JSONObject().put("name", "Car-Auto-connection-test.apk")
+            .put("size", 29000000).put("digest", "sha256:" + "a".repeat(64)).put("browser_download_url", url)
+        val data = org.json.JSONObject().put("draft", false).put("prerelease", false)
+            .put("tag_name", "car-auto-430").put("assets", org.json.JSONArray().put(asset))
+        val updater = com.simoneluconi.betterauto.GitHubUpdate
+        assertEquals(430L, updater.parse(data).build)
+        asset.put("browser_download_url", "https://example.com/app.apk")
+        assertTrue(runCatching { updater.parse(data) }.isFailure)
+        asset.put("browser_download_url", url).put("digest", "missing")
+        assertTrue(runCatching { updater.parse(data) }.isFailure)
+        asset.put("digest", "sha256:" + "b".repeat(64))
+        data.put("prerelease", true)
+        assertTrue(runCatching { updater.parse(data) }.isFailure)
+    }
+}

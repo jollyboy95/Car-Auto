@@ -234,3 +234,75 @@ replace(base/"MainActivity.kt", '        ShizukuAudio.init(this)', '''        Sh
             return
         }''')
 replace(audio, "            shizuku = started.also { it.start() }", "            shizuku = started\n            started.start()")
+
+# Only the phone UI can start an update. Android owns the final installation prompt.
+(base/"GitHubUpdate.kt").write_bytes((source/"GitHubUpdate.kt").read_bytes())
+replace(root/"app/src/main/AndroidManifest.xml", '    <uses-permission android:name="android.permission.INTERNET" />',
+        '''    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />''')
+replace(res/"xml/shared_files.xml", "</paths>", '    <cache-path name="updates" path="updates/" />\n</paths>')
+replace(base/"MainActivity.kt", "        NavigationCard()", "        UpdateCard()\n        NavigationCard()")
+with (base/"MainActivity.kt").open("a") as out:
+    out.write('''
+
+@Composable
+private fun UpdateCard() {
+    val context = LocalContext.current
+    val colors = LocalCarColors.current
+    val scope = rememberCoroutineScope()
+    val installed = remember { GitHubUpdate.installed(context) }
+    var release by remember { mutableStateOf<CarRelease?>(null) }
+    var apk by remember { mutableStateOf<java.io.File?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("Checking GitHub…") }
+    fun checkLatest() {
+        if (busy) return
+        busy = true
+        message = "Checking GitHub…"
+        scope.launch {
+            try {
+                val result = withContext(kotlinx.coroutines.Dispatchers.IO) { GitHubUpdate.latest() }
+                release = result.takeIf { it.build > installed }
+                message = if (release == null) "Up to date" else "Build ${result.build} available · ${result.size / 1000000} MB"
+            } catch (e: java.util.concurrent.CancellationException) { throw e }
+            catch (_: Exception) { message = "Could not check GitHub. Try again when online." }
+            finally { busy = false }
+        }
+    }
+    LaunchedEffect(Unit) { checkLatest() }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(colors.surface).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        CarLabel("Car Auto · Build $installed", 18.sp, colors.text, weight = FontWeight.Bold)
+        CarLabel(message, 15.sp, colors.text2, maxLines = 4)
+        if (!busy) {
+            val next = release
+            val ready = apk
+            val label = when {
+                ready != null -> "Install verified update"
+                next != null -> "Download build ${next.build}"
+                else -> "Check for updates"
+            }
+            PillButton(label, primary = next != null, modifier = Modifier.fillMaxWidth()) {
+                if (ready != null) {
+                    message = "If prompted, allow installs from Car Auto, then return and tap Install again. Update only while parked."
+                    runCatching { GitHubUpdate.install(context, ready) }.onFailure {
+                        message = "Android could not open the installer. Use GitHub Releases."
+                    }
+                } else if (next == null) checkLatest()
+                else if (!busy) {
+                    busy = true
+                    message = "Downloading and verifying build ${next.build}…"
+                    scope.launch {
+                        try {
+                            apk = withContext(kotlinx.coroutines.Dispatchers.IO) { GitHubUpdate.download(context, next) }
+                            message = "Build ${next.build} verified. Disconnect from the car and install while parked."
+                        } catch (e: java.util.concurrent.CancellationException) { throw e }
+                        catch (_: Exception) { message = "Download or verification failed. Nothing installed." }
+                        finally { busy = false }
+                    }
+                }
+            }
+        }
+    }
+}
+''')
