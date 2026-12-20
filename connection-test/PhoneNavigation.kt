@@ -32,6 +32,11 @@ internal fun PhoneNavigation(settings: LauncherSettings, modifier: Modifier = Mo
         }
         return
     }
+    var receiver by remember { mutableStateOf(false) }
+    if (section == Section.MAP && receiver) {
+        com.simoneluconi.betterauto.ReceiverScreen { receiver = false }
+        return
+    }
     val motion by CarMotionState.state.collectAsStateWithLifecycle()
     val emulator = android.os.Build.HARDWARE in setOf("ranchu", "goldfish")
     val apps = remember(context) {
@@ -67,6 +72,9 @@ internal fun PhoneNavigation(settings: LauncherSettings, modifier: Modifier = Mo
                     }
                 }
             }
+        }
+        if (section == Section.MAP) {
+            com.simoneluconi.betterauto.PillButton("Virtual head unit · Test", false, Modifier.fillMaxWidth()) { receiver = true }
         }
         CarLabel(message, 16.sp, colors.text2, maxLines = 4)
     }

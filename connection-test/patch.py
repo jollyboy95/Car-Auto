@@ -730,3 +730,28 @@ replace(player, "    fun playPause() {", '''    fun spotifyControl(action: Strin
     }
 
     fun playPause() {''')
+
+# Independent, opt-in loopback receiver. The existing car-facing session stays in server mode.
+for filename in ("LocalHeadUnit.kt", "ReceiverScreen.kt"):
+    (base/filename).write_bytes((source/filename).read_bytes())
+tls = base/"aap/AapTls.kt"
+replace(tls, "class AapTls(pem: Collection<String>)", "class AapTls(pem: Collection<String>, receiver: Boolean = false)")
+replace(tls, "            useClientMode = false\n            wantClientAuth = true", """            useClientMode = receiver
+            if (!receiver) wantClientAuth = true""")
+replace(tls, "        fun fromAssets(context: Context)", """        internal fun localReceiver(context: Context) = AapTls(assetPems(context), receiver = true)
+
+        fun fromAssets(context: Context)""")
+replace(service, "        listener = server\n", "        listener = server\n        LocalHeadUnit.ownListener = true\n")
+replace(service, "        listener?.let { runCatching { it.close() } }\n        val server", "        listener?.let { runCatching { it.close() } }\n        LocalHeadUnit.ownListener = false\n        val server")
+replace(service, "                        listener = null\n                        EventLog.log(\"TCP:", "                        listener = null\n                        LocalHeadUnit.ownListener = false\n                        EventLog.log(\"TCP:")
+replace(service, "                if (listener === server) listener = null", "                if (listener === server) { listener = null; LocalHeadUnit.ownListener = false }")
+replace(service, "        listener = null\n        cancelRetry()", "        listener = null\n        LocalHeadUnit.ownListener = false\n        cancelRetry()")
+replace(base/"MainActivity.kt", "        HostStatus()", '''        PillButton("Virtual head unit · Test", false, Modifier.fillMaxWidth()) {
+            context.startActivity(Intent(context, CarPreviewActivity::class.java).putExtra("receiver", true))
+        }
+        HostStatus()''')
+replace(base/"CarPreviewActivity.kt", '            if (intent.getBooleanExtra("cluster", false))', '''            if (intent.getBooleanExtra("receiver", false)) {
+                com.simoneluconi.betterauto.ui.theme.CarTheme(night = true, album = null) {
+                    ReceiverScreen { finish() }
+                }
+            } else if (intent.getBooleanExtra("cluster", false))''')
