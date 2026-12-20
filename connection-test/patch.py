@@ -327,3 +327,200 @@ for path in base.rglob("*.kt"):
 for path in res.glob("values*/strings.xml"):
     if re.search(r"(?i)\bbetter[ -]?auto\b", path.read_text()):
         raise ValueError(f"Unexpected old app name in {path}")
+
+# CarAuto owns the layout. Ask each media provider for its published tree before starting playback.
+settings = base/"settings/LauncherSettings.kt"
+replace(settings, "    fun setMusicTab(value: String) {", """    val librarySource = MutableStateFlow<String?>(null)
+    val carPalette = MutableStateFlow(prefs.getString("car_palette", "Classic") ?: "Classic")
+    fun choosePalette(name: String) {
+        carPalette.value = name
+        prefs.edit { putString("car_palette", name) }
+    }
+    fun browseSource(name: String) {
+        librarySource.value = name
+        setMusicPanel(true)
+        setMusicTab("LIBRARY")
+        setSection(Section.MUSIC)
+    }
+    fun setMusicTab(value: String) {""")
+music = base/"ui/widgets/MusicScreen.kt"
+replace(music, '    val savedTab by settings.musicTab', '''    val selectedSource by settings.librarySource.collectAsStateWithLifecycle()
+    val savedTab by settings.musicTab''')
+replace(music, 'LibraryList(track?.packageName)', 'LibraryList(selectedSource ?: track?.packageName)')
+replace(music, 'AppsList(track?.packageName)', 'AppsList(selectedSource ?: track?.packageName)')
+replace(music, 'NowPlaying.open(app.packageName)', 'LauncherSettings.get(context).browseSource(app.packageName)')
+replace(music, 'LibraryState.Unavailable -> PanelMessage(stringResource(R.string.music_library_unavailable, appLabel))',
+'''LibraryState.Unavailable -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            CarLabel("$appLabel does not share its library. Start playback to use the player.", 17.sp, LocalCarColors.current.text, maxLines = 4)
+            ListRow(icon = null, fallback = CarIcons.Music, title = "Play via $appLabel",
+                subtitle = "Use media session", highlighted = false) { NowPlaying.open(packageName) }
+        }''')
+apps = base/"ui/apps/AppsScreen.kt"
+for path in (apps, base/"ui/launcher/AppRail.kt"):
+    replace(path, 'NowPlaying.open(app.packageName)', 'settings.browseSource(app.packageName)')
+replace(apps, "val media = RailLayout.mediaApps(pinned, recent, followed = null) { MediaApps.suggested(context) }",
+        """val media = (pinned + recent + MediaApps.installed(context)).distinct()""")
+replace(base/"settings/RailLayout.kt", "RailEntry(RailItem.APPS, RailSlot.HIDDEN)", "RailEntry(RailItem.APPS, RailSlot.BAR)")
+replace(apps, 'import com.simoneluconi.betterauto.settings.RailLayout',
+        'import com.simoneluconi.betterauto.settings.*')
+replace(apps, '    val (media, phone) = lists', '''    val (media, phone) = lists
+    val palette by settings.carPalette.collectAsStateWithLifecycle()
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    val shape = ScreenShape.of(config.screenWidthDp.toFloat(), config.screenHeightDp.toFloat())''')
+replace(apps, '            val first = homes.firstOrNull()?.id ?: media.firstOrNull()?.packageName ?: phone.firstOrNull()?.packageName?.takeIf { supported }',
+'''            val first = ""
+            val builtIns = listOf(
+                Triple("Map", CarIcons.Map, Section.MAP), Triple("Music", CarIcons.Music, Section.MUSIC),
+                Triple("Phone", CarIcons.Phone, Section.PHONE), Triple("Notifications", CarIcons.Bell, Section.NOTIFICATIONS),
+                Triple("Vehicle", CarIcons.Car, Section.VEHICLE), Triple("Settings", CarIcons.Settings, Section.SETTINGS))
+            items(builtIns, key = { "section:" + it.first }) { (name, icon, section) ->
+                AppTile(name, section == Section.MAP, icon = { CarIcon(icon, colors.focus, Modifier.size(52.dp)) }) {
+                    settings.setSection(section)
+                }
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) { GroupTitle("Colour theme") }
+            items(listOf("Classic", "Lagoon", "Violet"), key = { "theme:$it" }) { name ->
+                val swatch = when (name) {
+                    "Lagoon" -> androidx.compose.ui.graphics.Color(0xFF009B8F)
+                    "Violet" -> androidx.compose.ui.graphics.Color(0xFF9262E5)
+                    else -> androidx.compose.ui.graphics.Color(0xFF4285D4)
+                }
+                AppTile(if (palette == name) "✓ $name" else name, false,
+                    icon = { CarIcon(CarIcons.Sun, swatch, Modifier.size(44.dp)) }) { settings.choosePalette(name) }
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) { GroupTitle("Home layout · replaces this screen’s widgets") }
+            items(listOf("Map first", "Music first", "Map only"), key = { "layout:$it" }) { name ->
+                AppTile(name, false, icon = { CarIcon(CarIcons.Layout, colors.focus, Modifier.size(44.dp)) }) {
+                    val map = HomeLine(listOf(HomePlace(listOf(WidgetChoice(WidgetType.MAP)))), 0.62f)
+                    val player = HomeLine(listOf(HomePlace(listOf(WidgetChoice(WidgetType.MUSIC)))), 0.38f)
+                    val lines = when (name) {
+                        "Music first" -> listOf(player.copy(weight = 0.58f), map.copy(weight = 0.42f))
+                        "Map only" -> listOf(map.copy(weight = 1f))
+                        else -> listOf(map, player)
+                    }
+                    settings.setHome(shape, HomeArrangement(shape == ScreenShape.PORTRAIT, lines))
+                    settings.setSection(Section.HOME)
+                }
+            }''')
+theme = base/"ui/theme/CarTheme.kt"
+replace(theme, 'import androidx.compose.runtime.getValue', 'import androidx.compose.runtime.getValue\nimport androidx.compose.runtime.collectAsState')
+replace(theme, '    val day = DayColors\n    val dark = NightColors', '''    val palette by com.simoneluconi.betterauto.settings.LauncherSettings.get(
+        androidx.compose.ui.platform.LocalContext.current).carPalette.collectAsState()
+    val day = when (palette) {
+        "Lagoon" -> DayColors.copy(bg = Color(0xFFE0F1EF), surface2 = Color(0xFFCDEBE7), focus = Color(0xFF006B60), album = Color(0xFF006B60))
+        "Violet" -> DayColors.copy(bg = Color(0xFFEEE9FA), surface2 = Color(0xFFE2DBF5), focus = Color(0xFF6235AD), album = Color(0xFF6235AD))
+        else -> DayColors
+    }
+    val dark = when (palette) {
+        "Lagoon" -> NightColors.copy(bg = Color(0xFF051718), surface = Color(0xFF102B2C), surface2 = Color(0xFF19403F), focus = Color(0xFF61E4D1), album = Color(0xFF61E4D1))
+        "Violet" -> NightColors.copy(bg = Color(0xFF110D20), surface = Color(0xFF211A35), surface2 = Color(0xFF332752), focus = Color(0xFFC5AAFF), album = Color(0xFFC5AAFF))
+        else -> NightColors
+    }''')
+
+# Two separate app lists. Browsing ordinary phone apps never launches them on a moving vehicle.
+replace(apps, "    val chosen by settings.phoneApps.collectAsStateWithLifecycle()", """    var allPhone by remember { mutableStateOf(false) }
+    val motion by com.simoneluconi.betterauto.car.CarMotionState.state.collectAsStateWithLifecycle()
+    val parked = motion == com.simoneluconi.betterauto.car.CarMotion.STANDING
+    val chosen = emptyList<String>()""")
+replace(apps, "produceState(LastLists.value, pinned, recent, chosen)", "produceState(LastLists.value, pinned, recent, allPhone)")
+replace(apps, "media to PhoneAppChoices.available(context, chosen).mapNotNull { MediaApps.info(context, it) }",
+        "media to if (allPhone) PhoneAppChoices.installed(context).mapNotNull { MediaApps.info(context, it) } else emptyList()")
+replace(apps, "        LazyVerticalGridWithBar(", """        if (allPhone) {
+            AppTile("Back to driving apps", true, icon = {}) { allPhone = false }
+            if (!supported) Note("In-car phone apps require Android 14 or newer and Shizuku. Built-in maps and media work separately.")
+            else if (!parked) Note("Phone apps are available when the vehicle reports it is stationary.")
+        } else {
+            AppTile("Phone apps", false, icon = {}) { allPhone = true }
+        }
+        LazyVerticalGridWithBar(""")
+replace(apps, '            val first = ""', '''            if (allPhone) {
+                if (supported && parked) items(phone, key = { "phone:" + it.packageName }) { app ->
+                    AppTile(app.label, false, icon = { AppIcon(app.icon, phone = true) }) { knob ->
+                        if (com.simoneluconi.betterauto.car.CarMotionState.state.value == com.simoneluconi.betterauto.car.CarMotion.STANDING) {
+                            PhoneAppOpening.takeKnob = knob
+                            PhoneAppDisplay.open(app.packageName)
+                            settings.setSection(Section.PHONE_APP)
+                        }
+                    }
+                }
+                return@LazyVerticalGridWithBar
+            }
+            val first = ""''')
+s = apps.read_text()
+a = s.index('            item(span = { GridItemSpan(maxLineSpan) }) { GroupTitle(stringResource(R.string.apps_phone))')
+b = s.index('\n        }\n    }\n}', a)
+apps.write_text(s[:a] + s[b:])
+replace(base/"ui/apps/PhoneAppScreen.kt", 'val blocked = !whileMoving && motion == CarMotion.MOVING',
+        'val blocked = motion != CarMotion.STANDING')
+# Cluster video is optional and isolated from the main display's input, encoder and compatibility trial.
+(base/"projection/ClusterMap.kt").write_bytes((source/"ClusterMap.kt").read_bytes())
+proj = base/"projection/Projection.kt"
+presentation = base/"projection/LauncherPresentation.kt"
+replace(proj, 'class Projection(val context: Context) {', '''class Projection(val context: Context, val cluster: Boolean = false) {
+    var clusterViewport: com.simoneluconi.betterauto.car.Viewport? = null''')
+replace(proj, '        active = this', '        if (!cluster) active = this')
+replace(proj, 'LauncherPresentation(context, display.display)', 'LauncherPresentation(context, display.display, if (cluster) clusterViewport else null)')
+replace(proj, '            LauncherSettings.get(context).onSessionStart()', '''            if (cluster) {
+                EventLog.log("Cluster projection started: ${width}x$height")
+                return@post
+            }
+            LauncherSettings.get(context).onSessionStart()''')
+replace(proj, '        if (presentation != null) {', '        if (!cluster && presentation != null) {')
+replace(presentation, 'class LauncherPresentation(context: Context, display: Display)', 'class LauncherPresentation(context: Context, display: Display, private val clusterViewport: com.simoneluconi.betterauto.car.Viewport? = null)')
+replace(presentation, 'setContent { ProjectedLauncher(focus) }', 'setContent { if (clusterViewport != null) ClusterMap(clusterViewport) else ProjectedLauncher(focus) }')
+replace(session, '    private fun Service.isVideoSink()', '''    private var clusterChosen = false
+    private fun Service.isVideoSink()''')
+replace(session, '        // A second screen (instrument cluster, auxiliary): one projection only draws the main one, left closed', '''        service.isVideoSink() && service.mediaSinkService.displayType == DisplayType.DISPLAY_TYPE_CLUSTER &&
+            !clusterChosen && service.mediaSinkService.hasDisplayId() && service.mediaSinkService.displayId != mainDisplayId &&
+            compatibleVideoIndex(service.mediaSinkService.videoConfigsList, emptyList(), null) != null &&
+            projection.context.getSharedPreferences("receiver", android.content.Context.MODE_PRIVATE).getBoolean("clusterMap", true) -> {
+            clusterChosen = true
+            EventLog.log("Cluster map offered on channel ${service.id}, display ${service.mediaSinkService.displayId}")
+            VideoChannel(this, service.id, service.mediaSinkService.videoConfigsList, Projection(projection.context, cluster = true))
+        }
+        // Unknown auxiliary screens and unsupported codecs remain closed.''')
+replace(video, 'override val name = "video"', 'override val name = if (projection.cluster) "cluster video" else "video"')
+replace(video, 'val forced = forcedConfig?.takeIf', 'val forced = forcedConfig?.takeUnless { projection.cluster }?.takeIf')
+replace(video, '        askFocusIfNotGiven()', '        if (!projection.cluster) askFocusIfNotGiven()')
+replace(video, '        CarState.viewport.value = cfg.viewport()', '        if (projection.cluster) projection.clusterViewport = cfg.viewport() else CarState.viewport.value = cfg.viewport()')
+for marker in ('CarState.video.value = VideoStats(', 'CarState.video.value = CarState.video.value.copy(', 'active = this'):
+    replace(video, '        '+marker, '        if (!projection.cluster) '+marker)
+replace(video, '    private fun maybeStartStreaming() {', '''    private fun maybeStartStreaming() {
+        if (!projection.cluster) return startVideo()
+        try {
+            startVideo()
+        } catch (e: Exception) {
+            EventLog.log("Cluster video unavailable: ${e.javaClass.simpleName}. Main display stays active.")
+            runCatching { close() }
+        }
+    }
+
+    private fun startVideo() {''')
+replace(base/"MainActivity.kt", '            CarLabel("Car compatibility", 18.sp, colors.text, weight = FontWeight.Bold)', '''            CarLabel("Car compatibility", 18.sp, colors.text, weight = FontWeight.Bold)
+            var clusterMap by remember { mutableStateOf(receiverPrefs.getBoolean("clusterMap", true)) }
+            PillButton("Instrument cluster map · " + if (clusterMap) "On" else "Off", primary = false, modifier = Modifier.fillMaxWidth()) {
+                clusterMap = !clusterMap
+                receiverPrefs.edit().putBoolean("clusterMap", clusterMap).apply()
+            }
+            CarLabel("Uses a separate map when the car offers a compatible display. Reconnect after changing. Turn guidance stays available on supported vehicles.", 15.sp, colors.text2, maxLines = 5)''')
+replace(base/"MainActivity.kt", 'startActivity(Intent(this, CarPreviewActivity::class.java))',
+        'startActivity(Intent(this, CarPreviewActivity::class.java).putExtra("cluster", intent.getBooleanExtra("cluster", false)))')
+replace(base/"CarPreviewActivity.kt", 'setContent { LauncherRoot() }', '''setContent {
+            if (intent.getBooleanExtra("cluster", false)) com.simoneluconi.betterauto.projection.ClusterMap()
+            else LauncherRoot()
+        }''')
+
+# Avoid leaving the previous road/turn active during a reroute or after arrival.
+navchannel = base/"aap/NavigationStatusChannel.kt"
+replace(navchannel, "            state == null -> NavigationStatus.NavigationStatusEnum.INACTIVE",
+        "            state == null || state.arrived -> NavigationStatus.NavigationStatusEnum.INACTIVE")
+replace(navchannel, "        latest = state?.takeUnless { it.rerouting }\n        if (state == null || state.rerouting) return",
+        """        if (state == null || state.rerouting || state.arrived || state.next == null) {
+            pendingDistance?.cancel()
+            pendingDistance = null
+            latest = null
+            turn = null
+            pacer.reset()
+            return
+        }
+        latest = state""")
